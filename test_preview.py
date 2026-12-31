@@ -37,6 +37,30 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(api.call_count,2)
                 api.assert_called_with('demo','/commits/main')
 
+    def test_menu_only_reads_current_main(self):
+        sha='a'*40
+        for status,conclusion,expected in [('queued',None,'queued'),('in_progress',None,'building'),
+                ('completed','failure','failed'),('completed','success','download')]:
+            run=dict(head_sha=sha,event='workflow_dispatch',status=status,conclusion=conclusion,
+                     created_at=p.datetime.now().astimezone().isoformat())
+            with patch.object(p,'cached_preview',return_value=None),patch.object(p,'api',
+                    side_effect=[{'sha':sha},{'workflow_runs':[dict(run,head_sha='b'*40),run]}]) as api:
+                self.assertEqual(p.menu_status('demo'),expected)
+                self.assertEqual([c.args[1] for c in api.call_args_list],['/commits/main',p.runs_for(sha)])
+
+    async def test_menu_status_without_launch(self):
+        app=web.Application()
+        app.router.add_get('/preview',p.live)
+        with tempfile.TemporaryDirectory() as d,patch.dict(p.os.environ,PREVIEW_TOKEN='test'),patch.object(p,'root',Path(d)),patch.object(p,'statuses',{}),patch.object(p,'preview') as build:
+            (p.root/'config.json').write_text('{"demo":{"id":"example.app","name":"Demo"}}')
+            with patch.object(p,'api',side_effect=[{'sha':'a'*40},{'workflow_runs':[]}]) as api:
+                async with TestClient(TestServer(app)) as client:
+                    async with client.ws_connect('/preview?status=1',headers={'X-Preview':'test'}) as ws:
+                        self.assertIn('apps',await ws.receive_json())
+                        self.assertEqual(await ws.receive_json(timeout=3),{'id':'example.app','status':'new'})
+                self.assertEqual(api.call_count,2)
+                build.assert_not_called()
+
     async def test_touch_lifecycle_and_bounded_frames(self):
         from fast_preview import Stream
         from unittest.mock import Mock

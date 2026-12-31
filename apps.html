@@ -19,18 +19,25 @@ section button:active{background:#324363}
 b{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border-radius:14px;background:#70f6cc;color:#10142a;font-size:19px}
 section button:nth-child(3n+2) b{background:#b4adff}
 section button:nth-child(3n) b{background:#ffcb86}
+section span{min-width:0;overflow-wrap:anywhere}
+small{display:block;color:#bcc5df;font-size:14px;font-weight:500;margin-top:4px}
+small[data-state=ready],small[data-state=download]{color:#70f6cc}
+small[data-state=building],small[data-state=queued]{color:#ffcb86}
+small[data-state=failed]{color:#ffaba8}
 i{margin-left:auto;color:#70f6cc;font-style:normal}
 footer{display:flex;justify-content:center;gap:12px;padding:6px}
 canvas{display:block;touch-action:none;width:min(100vw,calc((100dvh - 60px)/2));height:auto;margin:auto}
 [hidden]{display:none!important}
 </style>
 <main><a href="/">‹ Games</a><h1>Apps live testen</h1>
-<p>Tik op een app voor de nieuwste versie van <strong>main</strong>. De eerste keer kan dit enkele minuten duren. Je testgegevens blijven op de pc.</p>
+<p>Tik op een app voor de nieuwste versie van <strong>main</strong>. Een nieuwe build kan enkele minuten duren. Je testgegevens blijven op de pc.</p>
 <section></section><p id="status">Verbinden…</p><a id="retry" href="/apps" hidden>Terug naar apps</a></main>
 <div hidden><canvas width="540" height="1080"></canvas><footer><button>‹ Terug</button><a href="/apps">Alle apps</a></footer></div>
 <script>
 const $=s=>document.querySelector(s), screenView=$('canvas'), ctx=screenView.getContext('2d')
-const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/preview')
+const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/preview?status=1')
+const labels={ready:'Klaar op de pc',download:'Gebouwd · tik om op te halen',new:'Tik om te bouwen',building:'Testen en compileren…',queued:'In de wachtrij',failed:'Build mislukt · tik om opnieuw te proberen',unknown:'Status onbekend'}
+const rows=new Map()
 let error='',down,seq=0,painted=0,direct=false,move=0
 function fail(text){
   $('main').hidden=false;$('div').hidden=true;$('section').hidden=true
@@ -42,6 +49,11 @@ ws.onmessage=async e=>{
     const msg=JSON.parse(e.data)
     if('direct' in msg){direct=msg.direct;return}
     if(msg.error){error=msg.error;fail(error);return}
+    if(msg.status){
+      const row=rows.get(msg.id)
+      if(row){row.dataset.state=msg.status;row.textContent=labels[msg.status]||labels.unknown}
+      return
+    }
     if(msg.state){$('#status').textContent=msg.state;return}
     $('#status').textContent=msg.apps.length?'':'Nog geen apps beschikbaar.'
     for(const app of msg.apps){
@@ -49,6 +61,10 @@ ws.onmessage=async e=>{
       btn.innerHTML='<b></b><span></span><i>▶</i>'
       btn.firstChild.textContent=app.name.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()
       btn.children[1].textContent=app.name
+      const status=document.createElement('small')
+      status.textContent='Controleren…'
+      btn.children[1].append(status)
+      rows.set(app.id,status)
       btn.onclick=()=>{$('section').hidden=true;$('#retry').hidden=false;ws.send('v2:main:'+app.id)}
       $('section').append(btn)
     }

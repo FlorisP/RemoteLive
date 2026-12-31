@@ -93,31 +93,72 @@ async def preview(ws,b):
     config=json.loads((root/'config.json').read_text())
     repo,=[k for k,v in config.items() if v['id']==b['id']]
     async def github(path):return await aio.to_thread(api,repo,path)
+    statuses.pop(repo,None)
     sha=(await github('/commits/main'))['sha']
     for _ in range(3):
-        build=await build_for_commit(ws,b,repo,github,sha)
+        try:build=await build_for_commit(ws,b,repo,github,sha)
+        finally:statuses.pop(repo,None)
         newest=(await github('/commits/main'))['sha']
         if newest==sha and build is not None:return build
         await ws.send_json({'state':'Er is een nieuwere commit. Laatste versie ophalen…'})
         sha=newest
     raise RuntimeError('Main changed repeatedly')
 
-async def build_for_commit(ws,b,repo,github,sha):
-    if not re.fullmatch('[a-f0-9]{40}',sha):raise ValueError()
+def cached_preview(repo,sha):
     cache=root/(repo+'-preview.json')
-    if cache.exists():
+    try:
         saved=json.loads(cache.read_text())
-        if saved['sha']==sha and Path(saved['path']).exists():
+        if saved['sha']==sha:
             with open(saved['path'],'rb') as f:
                 if hashlib.file_digest(f,'sha256').hexdigest()==saved['hash']:return saved
-    path='/actions/workflows/preview.yml'
-    runs=path+'/runs?event=workflow_dispatch&branch=main&head_sha='+sha
+    except (OSError,ValueError,KeyError,TypeError):
+        return None
+
+workflow='/actions/workflows/preview.yml'
+def runs_for(sha):
+    if not re.fullmatch('[a-f0-9]{40}',sha):raise ValueError()
+    return workflow+'/runs?event=workflow_dispatch&branch=main&head_sha='+sha
+
+def latest(results,sha):
+    return next((r for r in results['workflow_runs'] if r['head_sha']==sha and r['event']=='workflow_dispatch'),None)
+
+def reusable(current):
+    return current and current['conclusion']=='success' and time.time()-datetime.fromisoformat(current['created_at']).timestamp()<250000
+
+def menu_status(repo):
+    sha=api(repo,'/commits/main')['sha']
+    runs=runs_for(sha)
+    if cached_preview(repo,sha):return 'ready'
+    current=latest(api(repo,runs),sha)
+    if reusable(current):return 'download'
+    if not current or current['conclusion']=='success':return 'new'
+    if current['status']=='completed':return 'failed'
+    return 'building' if current['status']=='in_progress' else 'queued'
+
+statuses={}
+async def watch_menu(ws):
+    config=json.loads((root/'config.json').read_text())
+    async def update(repo):
+        expires,state=statuses.get(repo,(0,None))
+        if time.monotonic()>=expires:
+            try:state=await aio.to_thread(menu_status,repo)
+            except Exception:state='unknown'
+            ttl=15 if state in ('building','queued','unknown') else 90
+            statuses[repo]=(time.monotonic()+ttl,state)
+        await ws.send_json({'id':config[repo]['id'],'status':state})
+    while not ws.closed:
+        await aio.gather(*(update(repo) for repo in config))
+        await aio.sleep(15)
+
+async def build_for_commit(ws,b,repo,github,sha):
+    runs=runs_for(sha)
+    saved=await aio.to_thread(cached_preview,repo,sha)
+    if saved:return saved
     dispatched=False
     for attempt in range(160):
         if ws.closed:raise ConnectionError()
-        results=(await github(runs))['workflow_runs']
-        current=next((r for r in results if r['head_sha']==sha and r['event']=='workflow_dispatch'),None)
-        if current and current['conclusion']=='success' and time.time()-datetime.fromisoformat(current['created_at']).timestamp()<250000:
+        current=latest(await github(runs),sha)
+        if reusable(current):
             await ws.send_json({'state':'Testversie controleren…'})
             return await aio.to_thread(prepare_preview,repo,b['id'],sha,current['id'])
         if not current or current['status']=='completed':
@@ -125,7 +166,7 @@ async def build_for_commit(ws,b,repo,github,sha):
                 return None
             if not dispatched:
                 previous=current and current['id']
-                await github(path+'/dispatches')
+                await github(workflow+'/dispatches')
                 dispatched=True
             elif (current and current['id']!=previous) or attempt>6:
                 raise RuntimeError('Preview failed')
@@ -143,7 +184,13 @@ async def live(request):
     await ws.prepare(request)
     apps=entries()
     await ws.send_json({'apps':apps})
-    msg=await ws.receive()
+    watcher=aio.create_task(watch_menu(ws)) if request.query.get('status')=='1' else None
+    try:
+        msg=await ws.receive()
+    finally:
+        if watcher:
+            watcher.cancel()
+            await aio.gather(watcher,return_exceptions=True)
     if msg.type!=WSMsgType.TEXT:return ws
     modern=msg.data.startswith('v2:')
     choice=msg.data.removeprefix('v2:')
