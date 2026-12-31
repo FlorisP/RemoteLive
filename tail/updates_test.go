@@ -1,0 +1,44 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestUpdates(t *testing.T) {
+	dir := t.TempDir()
+	hash := strings.Repeat("a", 64)
+	apk := filepath.Join(dir, "hidden.apk")
+	if err := os.WriteFile(apk, []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	entries := []localBuild{{buildInfo{"com.floris.game", "My game", 42, 4, hash}, apk}}
+	data, _ := json.Marshal(entries)
+	os.WriteFile(filepath.Join(dir, "updates.json"), data, 0600)
+	for _, tc := range []struct {
+		path   string
+		header bool
+		code   int
+	}{
+		{"/updates", false, 404}, {"/updates", true, 200}, {"/updates/" + hash, true, 200}, {"/updates/../hidden.apk", true, 404}, {"/updates/" + hash, false, 404}} {
+		req := httptest.NewRequest("GET", tc.path, nil)
+		if tc.header {
+			req.Header.Set("X-RemoteLive-App", "1")
+		}
+		w := httptest.NewRecorder()
+		serveUpdates(w, req, dir)
+		if w.Code != tc.code || strings.Contains(w.Body.String(), "hidden.apk") {
+			t.Fatal(tc, w.Body.String())
+		}
+		if w.Code == 200 && tc.path == "/updates" && !strings.Contains(w.Body.String(), "com.floris.game") {
+			t.Fatal("missing entry")
+		}
+		if w.Code == 200 && tc.path != "/updates" && w.Body.String() != "test" {
+			t.Fatal("wrong file")
+		}
+	}
+}

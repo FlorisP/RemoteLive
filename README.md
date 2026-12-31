@@ -37,6 +37,16 @@ Maximaal vier RemoteLive-editors tellen mee, inclusief opstarten en afsluiten. D
 
 De actieve sessie streeft naar 60 FPS. Zonder speler gaat Unity naar 1 FPS en stopt de stream. Na 24 uur zonder speler sluit de kopie. Elke drie seconden controleert de server het beschikbare fysieke geheugen van Windows. Onder 4 GB (4.096 MiB) sluit eerst de langst inactieve testkopie. De server wacht tot die is afgesloten en meet opnieuw voordat hij eventueel een volgende sluit. Actieve spelers, opstartende kopieën en de gewone editor blijven ongemoeid. Controleer de meting in het projectlog via `RemoteLive target`. De server beheert `Library/BobLive/state.txt` zelf.
 
+## Spelupdates voor eigen apparaten
+
+De Windows-gateway voert updates.py bij het starten en daarna met tussenpozen van 30 seconden uit via de bestaande RemoteLive-Pythonomgeving. De lijst komt uit catalog.json, de lokale UnityAutoAndroid-registraties en de afzonderlijke Party Bobs-buildmap. Gebruik Python 3.12, de Android Studio-JBR en Android SDK Build Tools 35.0.0. Bij gewijzigde APK’s controleert de pc met apksigner en aapt de vaste testondertekening, pakketnaam en versiecode. De index in de runtime-map is privé. Zie updates.log bij fouten.
+
+Dezelfde Tailscale-eigenaarscontrole geldt voor de lijst en APK-downloads. Alleen de geverifieerde bestanden in de index kunnen via hun hash worden opgevraagd. De app controleert grootte, SHA-256, certificaat, pakketnaam en versie opnieuw voor de installatie. Maak de spellen zelf nooit openbaar in deze repository. De publieke certificaatvingerafdruk is geen sleutel.
+
+Optioneel voor thuis, alleen met één vertrouwde en reeds geautoriseerde fysieke telefoon via USB of draadloze ADB. Voer in de RemoteLive-map `./Enable-AdbUpdates.ps1` uit. Het apparaat-ID wordt alleen lokaal opgeslagen. De scanner gebruikt ADB uitsluitend voor dat ene aangesloten toestel en slaat actieve processen en ontbrekende pakketten over. Na wisselen van draadloos adres kan opnieuw koppelen nodig zijn. Schakel dit uit met `./Enable-AdbUpdates.ps1 -Disable`. Gebruik bij voorkeur één automatische installatieroute tegelijk.
+
+Controleer met `python -m unittest test_updates test_catalog test_pool` en `go test -C tail ./...`. Test een oudere APK en de nieuwe versie op hetzelfde toestel en controleer bevestigingen, versie en behoud van appgegevens.
+
 ## Installatie op Windows
 
 1. Kloon FlorisP/RemoteLive als C:/Floris/Unity/~RemoteLive. Zet de Unity-projecten naast `~RemoteLive`. Controleer de geïnstalleerde Unity-versies. Alleen aanwezige projecten krijgen een lokale server.

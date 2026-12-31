@@ -52,6 +52,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	updatesDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "RemoteLive")
+	go watchBuilds(updatesDir)
 	handler := func(public string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != "GET" || !strings.EqualFold(r.Host, strings.Split(public, "://")[1]) {
@@ -61,6 +63,10 @@ func main() {
 			who, err := client.WhoIs(r.Context(), r.RemoteAddr)
 			if err != nil || who.Node == nil || who.Node.User != owner || len(who.Node.Tags) > 0 {
 				http.Error(w, "Only the owner's devices can play", 403)
+				return
+			}
+			if r.URL.Path == "/updates" || strings.HasPrefix(r.URL.Path, "/updates/") {
+				serveUpdates(w, r, updatesDir)
 				return
 			}
 			switch r.URL.Path {

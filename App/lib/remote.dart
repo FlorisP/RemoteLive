@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'endpoint.dart';
+import 'updates.dart';
 
 class Remote extends StatefulWidget {
   const Remote(this.base, this.edit, {super.key});
@@ -18,10 +19,19 @@ class _RemoteState extends State<Remote> {
   final web = WebViewController();
   bool game = false, offline = false, loading = true;
   Timer? timeout;
+  Timer? updateTimer;
 
   @override
   void initState() {
     super.initState();
+    updates.invokeMethod<void>('server', widget.base.origin);
+    updateTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!game &&
+          !offline &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        updates.invokeMethod<void>('run', 'auto');
+      }
+    });
     init();
   }
 
@@ -133,6 +143,7 @@ class _RemoteState extends State<Remote> {
 
   @override
   void dispose() {
+    updateTimer?.cancel();
     timeout?.cancel();
     display(false);
     super.dispose();
@@ -198,10 +209,25 @@ class _RemoteState extends State<Remote> {
               ),
             ),
             if (!game || offline)
-              TextButton.icon(
-                onPressed: widget.edit,
-                icon: const Icon(Icons.tune, size: 18),
-                label: const Text('Verbinding wijzigen'),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  TextButton.icon(
+                    onPressed: widget.edit,
+                    icon: const Icon(Icons.tune),
+                    label: const Text('Verbinding'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const UpdatesPage(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.system_update_alt),
+                    label: const Text('Spelupdates'),
+                  ),
+                ],
               ),
           ],
         ),

@@ -1,0 +1,125 @@
+"""Index verified APKs for the private RemoteLive gateway. No GitHub credentials."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import shutil
+import tempfile
+import logging
+
+HOME = Path(os.environ['LOCALAPPDATA'])
+RUNTIME = HOME/'RemoteLive'
+ROOT = Path(__file__).resolve().parent.parent
+SDK = HOME/'Android/Sdk'
+TOOLS = SDK/'build-tools/35.0.0'
+JAVA = Path('C:/Program Files/Android/Android Studio/jbr/bin/java.exe')
+SIGNER = '1dec4df79deb29b1fb28945a8c677a636229aa1fbc0f606a26c65439a70b3859'
+INDEX = RUNTIME/'updates.json'
+
+
+def command(*args):
+    return sp.check_output(args, stderr=sp.DEVNULL, timeout=100,
+                           creationflags=sp.CREATE_NO_WINDOW).decode('utf8','replace')
+
+
+def verify(path, package):
+    cert = command(JAVA, '-jar', TOOLS/'lib/apksigner.jar','verify','--print-certs',path)
+    if re.findall(r'^Signer #\d+ certificate SHA-256 digest: (\w+)',cert,re.M) != [SIGNER]:
+        raise ValueError('Unexpected APK signer')
+    info = command(TOOLS/'aapt.exe','dump','badging',path)
+    match = re.match(r"package: name='([^']+)' versionCode='(\d+)'",info)
+    if not match or match[1] != package or int(match[2]) < 1:
+        raise ValueError('Unexpected Android package or version')
+    return int(match[2])
+
+
+def builds():
+    configs = json.loads((HOME/'UnityAutoAndroid/projects.json').read_text(encoding='utf-8-sig'))
+    games = json.loads((RUNTIME/'catalog.json').read_text(encoding='utf8'))
+    for game in games.values():
+        name = game['project']
+        root = ROOT/name
+        if root.resolve().parent != ROOT or root.is_symlink():
+            continue
+        folder = root/'Build/Android'
+        if name == 'Party Bobs':
+            files = [p for p in folder.glob('PartyBobs-*.apk') if re.fullmatch(r'PartyBobs-\d{18,20}\.apk',p.name)]
+            if files:
+                yield name,'com.floris.partybobs',max(files,key=lambda p:int(p.stem.split('-')[1]))
+            continue
+        for cfg in configs.values():
+            if Path(cfg['root']) == root and cfg['cert']==SIGNER and re.fullmatch(r'[\w-]+',cfg['repo']):
+                yield name,cfg['id'],folder/(cfg['repo']+'.apk')
+
+
+def scan():
+    old = {entry['id']:entry for entry in json.loads(INDEX.read_text())} if INDEX.exists() else {}
+    entries = []
+    for name,package,path in builds():
+        try:
+            if not path.is_file() or path.resolve().parent != ROOT/name/'Build/Android':
+                continue
+            stat = path.stat()
+            cached = old.get(package,{})
+            if (cached.get('stamp'),cached.get('path'),cached.get('size')) == (stat.st_mtime_ns,str(path),stat.st_size):
+                entries.append(cached)
+                continue
+            version = verify(path,package)
+            with path.open('rb') as apk:
+                digest = hashlib.file_digest(apk,'sha256').hexdigest()
+            if stat.st_mtime_ns != path.stat().st_mtime_ns:
+                continue
+            entries.append(dict(id=package,name=name,version=version,size=stat.st_size,
+                                hash=digest,stamp=stat.st_mtime_ns,path=str(path)))
+        except (OSError,sp.SubprocessError,ValueError):
+            logging.exception('Skipping %s',name)
+    if entries != list(old.values()) or not INDEX.exists():
+        tmp=INDEX.with_suffix('.tmp')
+        tmp.write_text(json.dumps(entries))
+        tmp.replace(INDEX)
+    return entries
+
+
+def adb_updates(entries):
+    # Explicit, per-device opt-in. Never install a new package or replace a running game.
+    pin=RUNTIME/'adb-device.txt'
+    if not pin.exists():
+        return
+    adb=SDK/'platform-tools/adb.exe'
+    serial=pin.read_text().strip()
+    devices=[line.split()[0] for line in command(adb,'devices').splitlines() if line.endswith('\tdevice')]
+    if devices != [serial] or serial.startswith('emulator-'):
+        return
+    def device(*args):
+        return command(adb,'-s',serial,*args)
+    if device('shell','getprop','ro.kernel.qemu').strip()=='1':
+        return
+    packages=device('shell','pm','list','packages','--show-versioncode')
+    running=device('shell','ps','-A')
+    for b in entries:
+        pkg=b['id']
+        version=re.search(r'^package:'+re.escape(pkg)+r'\s+versionCode:(\d+)',packages,re.M)
+        if not version or int(version[1])>=b['version'] or pkg in running:
+            continue
+        try:
+            with tempfile.TemporaryDirectory(dir=RUNTIME) as folder:
+                apk=Path(folder)/'game.apk'
+                shutil.copyfile(b['path'],apk)
+                with apk.open('rb') as f:
+                    if hashlib.file_digest(f,'sha256').hexdigest()!=b['hash']:
+                        continue
+                if verify(apk,pkg)==b['version']:
+                    device('install','-r',apk)
+        except (OSError,sp.SubprocessError,ValueError):
+            logging.exception('ADB update failed for %s',pkg)
+
+
+if __name__=='__main__':
+    logging.basicConfig(filename=RUNTIME/'updates.log',level=logging.WARNING)
+    try:
+        adb_updates(scan())
+    except Exception:
+        logging.exception('Index failed')
+        raise

@@ -8,6 +8,14 @@ De Flutter-app opent het menu en de speler van je eigen [RemoteLive-server](../R
 2. Open RemoteLive. De app zoekt via MagicDNS naar `remote-live` en controleert het antwoord van `/route`. Daarvoor moet Android een VPN met Tailscale-adres melden. De app slaat het eigen telefoonadres over. Als de naam niet werkt probeert hij het opgeslagen adres. Vul zo nodig het menuadres uit `%LOCALAPPDATA%\PartyBobs\BobLive\address.txt` op de pc in. De naam en het antwoord zijn geen cryptografisch identiteitsbewijs. Gebruik alleen je eigen server. De app accepteert het HTTP-adres binnen het Tailscale-bereik 100.64.0.0/10 of de HTTPS-naam onder ts.net. HTTP vertrouwt op de versleutelde Tailscale-verbinding. De server controleert de eigenaar.
 3. Kies een spel. De app volgt de afmetingen van de stream, houdt het scherm aan en verbergt de systeembalken tijdens het spelen. Met Android Terug of Games keer je terug. Onder het menu kun je de verbinding wijzigen. Bij een onderbroken stream probeert de speler opnieuw te verbinden.
 
+## Spelupdates
+
+Open **Spelupdates** onder het menu. Geef Android eenmalig toestemming om via RemoteLive apps te installeren. Zet **Automatisch bijwerken** aan en sta meldingen toe voor bevestigingsverzoeken. Dit kan mobiele data gebruiken. Installeer nieuwe spellen afzonderlijk. **Alles bijwerken** behandelt alleen oudere, al geïnstalleerde spellen.
+
+De app vraagt de pc via Tailscale om gecontroleerde Unity-testbuilds. Openen en terugkeren naar het menu versnellen de controle. In het menu controleert de app elke minuut, op de achtergrond plant Android ongeveer elke 15 minuten een taak. Energiebesparing, een gestopte app, een slapende pc en een uitgeschakelde VPN kunnen dit uitstellen. Spellen opslaan voor een update blijft verstandig. Android kan het spel bij installatie sluiten.
+
+Bij een bevestigingsmelding tik je erop of kies je in de app opnieuw **Bijwerken**. Na annuleren probeert de app die versie alleen op verzoek opnieuw. Handhaaf Play Protect. De app weigert afwijkende ondertekeningen en downgrades. De updater werkt alleen met de vertrouwde testhandtekening en de bijbehorende Android-pakketnamen. De RemoteLive-app zelf blijft via GitHub Releases beschikbaar.
+
 ## Ontwikkeling
 
 Werk vanuit `App` in FlorisP/RemoteLive. Gebruik Flutter 3.38.9 stable, JDK 21, Android SDK 36, Build Tools 35.0.0 en NDK 28.2.13676358. De app vereist Android 7.0 of hoger en een actuele Android System WebView.

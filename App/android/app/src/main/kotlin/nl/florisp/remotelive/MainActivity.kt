@@ -8,8 +8,45 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    companion object { @Volatile var visible=false }
+    override fun onResume(){ super.onResume(); visible=true }
+    override fun onPause(){ visible=false; super.onPause() }
+
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        val updates=Updates(applicationContext)
+        MethodChannel(engine.dartExecutor.binaryMessenger,"remotelive/updates")
+            .setMethodCallHandler { call,result ->
+                when(call.method){
+                    "server" -> {
+                        updates.server(call.arguments as String)
+                        if(updates.enabled && updates.allowed) downloads.submit { updates.run("auto") }
+                        result.success(null)
+                    }
+                    "settings" -> result.success(mapOf("auto" to updates.enabled,"allowed" to updates.allowed))
+                    "permission" -> {
+                        if(android.os.Build.VERSION.SDK_INT>=26)startActivity(android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+packageName)))
+                        result.success(null)
+                    }
+                    "auto" -> {
+                        val on=call.arguments==true
+                        updates.schedule(on)
+                        if(on){
+                            if(android.os.Build.VERSION.SDK_INT>=33)requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),71)
+                            downloads.submit { updates.run("auto") }
+                        }
+                        result.success(null)
+                    }
+                    "run" -> { val target=call.arguments as String
+                        downloads.submit { updates.run(target) }; result.success(null) }
+                    "list" -> Thread {
+                        val data=runCatching { updates.list() }
+                        runOnUiThread { data.fold({result.success(it)},{result.error("offline","Geen buildlijst",null)}) }
+                    }.start()
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(engine.dartExecutor.binaryMessenger, "remotelive/screen")
             .setMethodCallHandler { call, result ->
                 if (call.method == "vpn") {
