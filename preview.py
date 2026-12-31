@@ -4,7 +4,7 @@ from datetime import datetime
 import hashlib, json, os, re, subprocess as sp, time
 from pathlib import Path
 from aiohttp import web, WSMsgType
-from github_apps import root, api, prepare_preview
+from github_apps import root, api, prepare_preview, trusted_preview
 from updates import SDK
 from pool import available_ram, IDLE_SECONDS, MIN_AVAILABLE
 from fast_preview import connection
@@ -14,6 +14,7 @@ device='emulator-5580'
 avd='RemoteLiveTest'
 busy=aio.Lock()
 jobs={}
+RECHECK=web.AppKey("recheck",aio.Queue)
 last=time.monotonic()
 
 def run(*args,timeout=12):
@@ -32,7 +33,8 @@ def ours():
         return False
 
 def ready():
-    if not ours():
+    running=ours()
+    if not running:
         if available_ram()<6*1024**3: raise RuntimeError('Onvoldoende vrij geheugen')
         if device in sp.check_output([adb,'devices'],creationflags=sp.CREATE_NO_WINDOW).decode(): raise RuntimeError('Emulatorpoort bezet')
         sp.Popen([SDK/'emulator/emulator.exe','-avd',avd,'-no-window','-no-snapshot','-gpu','swiftshader_indirect',
@@ -40,12 +42,11 @@ def ready():
                  creationflags=sp.CREATE_NO_WINDOW,stdout=sp.DEVNULL,stderr=sp.DEVNULL,stdin=sp.DEVNULL)
     for _ in range(120):
         try:
-            if ours() and run('shell','getprop','sys.boot_completed').strip()==b'1':
-                run('shell','input','keyevent','KEYCODE_WAKEUP')
-                run('shell','wm','dismiss-keyguard')
-                run('shell','settings','put','system','screen_off_timeout','86400000')
+            if (running or ours()) and run('shell','getprop','sys.boot_completed').strip()==b'1':
+                run('shell','input keyevent KEYCODE_WAKEUP && wm dismiss-keyguard && settings put system screen_off_timeout 86400000')
                 return
         except sp.SubprocessError: pass
+        running=False
         time.sleep(2)
     raise RuntimeError('Android start niet')
 
@@ -104,80 +105,93 @@ async def preview(job,b):
         sha=newest
     raise RuntimeError('Main changed repeatedly')
 
-def docs_only(repo,old,new):
+def same_inputs(repo,old,new):
     if not all(re.fullmatch('[a-f0-9]{40}',sha) for sha in (old,new)):return False
     diff=api(repo,f'/compare/{old}...{new}')
     files=diff['files']
     # GitHub caps compare responses at 300 files. Never trust a partial list.
-    def doc(path):
-        return re.fullmatch(r'(?i)(README|CHANGELOG|CONTRIBUTING|AGENTS|SECURITY|CODE_OF_CONDUCT)[.]md|docs/.+[.]md',path)
+    def relevant(path):
+        return (path.startswith(('lib/','android/','assets/','fonts/','shaders/')) or
+                path in ('pubspec.yaml','pubspec.lock','l10n.yaml','build.yaml','.github/workflows/preview.yml'))
     return (diff['status']=='ahead' and 0<len(files)<300 and
-            all(f['status'] in ('modified','added','removed') and doc(f['filename']) for f in files))
+            all(f['status'] in ('modified','added','removed') and not relevant(f['filename']) for f in files))
 
-def cached_preview(repo,sha):
+def cached_preview(repo,sha=None):
     cache=root/(repo+'-preview.json')
     try:
         saved=json.loads(cache.read_text())
-        if saved['sha']==sha or docs_only(repo,saved['sha'],sha):
+        if sha is None or saved['sha']==sha or same_inputs(repo,saved['sha'],sha):
             with open(saved['path'],'rb') as f:
                 if hashlib.file_digest(f,'sha256').hexdigest()==saved['hash']:return saved
     except (OSError,ValueError,KeyError,TypeError):
         return None
 
 workflow='/actions/workflows/preview.yml'
-def runs_for(sha):
-    if not re.fullmatch('[a-f0-9]{40}',sha):raise ValueError()
-    return workflow+'/runs?event=workflow_dispatch&branch=main&head_sha='+sha
-
-def latest(results,sha):
-    return next((r for r in results['workflow_runs'] if r['head_sha']==sha and r['event']=='workflow_dispatch'),None)
+runs=workflow+'/runs?branch=main&per_page=20'
 
 def reusable(current):
     return current and current['conclusion']=='success' and time.time()-datetime.fromisoformat(current['created_at']).timestamp()<250000
 
+def latest(repo,sha):
+    # A successful checks-only push has no APK. Look past it for equivalent inputs.
+    if not re.fullmatch('[a-f0-9]{40}',sha):raise ValueError()
+    for run in api(repo,runs)['workflow_runs']:
+        if run['event'] not in ('push','workflow_dispatch') or run['head_branch']!='main':continue
+        source=run['head_sha']
+        if not reusable(run):
+            if source==sha:return run
+            continue
+        if not trusted_preview(run,source):continue
+        if source!=sha and not same_inputs(repo,source,sha):break
+        artifacts=api(repo,f"/actions/runs/{run['id']}/artifacts")['artifacts']
+        if any(a['name']=='preview-'+source and not a['expired'] for a in artifacts):return run
+    return None
+
 def menu_status(repo):
     sha=api(repo,'/commits/main')['sha']
-    runs=runs_for(sha)
     saved=cached_preview(repo,sha)
     if saved:
         config=json.loads((root/'config.json').read_text())
         if saved.get('id')==config[repo]['id']+'.preview':return 'ready'
-    current=latest(api(repo,runs),sha)
+    current=latest(repo,sha)
     if reusable(current):return 'download'
     if not current or current['conclusion']=='success':return 'new'
     if current['status']=='completed':return 'failed'
     return 'building' if current['status']=='in_progress' else 'queued'
 
 statuses={}
-async def watch_menu(ws):
+async def refresh_status(repo):
+    try:state=await aio.to_thread(menu_status,repo)
+    except Exception:state='unknown'
+    ttl=15 if state in ('building','queued','unknown') else 90
+    statuses[repo]=(time.monotonic()+ttl,state)
+    return state
+
+async def watch_menu(ws,green):
     config=json.loads((root/'config.json').read_text())
     async def update(repo):
         key=config[repo]['id']
-        if key in jobs:
-            await ws.send_json({'id':key,'status':jobs[key].state})
-            return
         expires,state=statuses.get(repo,(0,None))
-        if time.monotonic()>=expires:
-            try:state=await aio.to_thread(menu_status,repo)
-            except Exception:state='unknown'
-            ttl=15 if state in ('building','queued','unknown') else 90
-            statuses[repo]=(time.monotonic()+ttl,state)
+        if key not in jobs and time.monotonic()>=expires:
+            state=await refresh_status(repo)
         if key in jobs:state=jobs[key].state
+        if state=='ready':green[key]=repo
+        else:green.pop(key,None)
         await ws.send_json({'id':key,'status':state})
     while not ws.closed:
         await aio.gather(*(update(repo) for repo in config))
         await aio.sleep(15)
 
 async def build_for_commit(job,b,repo,github,sha):
-    runs=runs_for(sha)
     saved=await aio.to_thread(cached_preview,repo,sha)
     if saved:return saved
     dispatched=False
     for attempt in range(160):
-        current=latest(await github(runs),sha)
+        current=await aio.to_thread(latest,repo,sha)
         if reusable(current):
             await job.report('fetching','Testversie downloaden en controleren…')
-            return await aio.to_thread(prepare_preview,repo,b['id'],sha,current['id'])
+            return await aio.to_thread(prepare_preview,repo,b['id'],current['head_sha'],current['id'])
+        if job.automatic:raise RuntimeError('No completed preview')
         if not current or current['status']=='completed':
             if (await github('/commits/main'))['sha']!=sha:
                 return None
@@ -195,8 +209,9 @@ async def build_for_commit(job,b,repo,github,sha):
     raise TimeoutError()
 
 class Preparation:
-    """One user-requested job per app, independent of any viewing socket."""
-    def __init__(self,b):
+    """One shared job per app, independent of any viewing socket."""
+    def __init__(self,b,automatic=False):
+        self.automatic=automatic
         self.state='checking'
         self.message='Nieuwste commit op main zoeken…'
         self.changed=aio.Event()
@@ -238,7 +253,8 @@ async def live(request):
     await ws.prepare(request)
     apps=entries()
     await ws.send_json({'apps':apps})
-    watcher=aio.create_task(watch_menu(ws)) if request.query.get('status')=='1' else None
+    green={}
+    watcher=aio.create_task(watch_menu(ws,green)) if request.query.get('status')=='1' else None
     try:
         msg=await ws.receive()
     finally:
@@ -252,9 +268,13 @@ async def live(request):
     if not b:return ws
     try:
         key=b['id']
-        if key not in jobs:jobs[key]=Preparation(b)
-        build=await jobs[key].follow(ws)
-        if build is None:return ws
+        # Only trust readiness reported by this server on this connection.
+        repo=green.get(key)
+        build=await aio.to_thread(cached_preview,repo) if repo else None
+        if not build:
+            if key not in jobs:jobs[key]=Preparation(b)
+            build=await jobs[key].follow(ws)
+            if build is None:return ws
         if build['id']!=key+'.preview':raise ValueError('Wrong preview package')
         b=dict(b,**build)
     except Exception:
@@ -266,10 +286,10 @@ async def live(request):
         return ws
     async with busy:
         try:
-            await ws.send_json({'state':'Testtelefoon verbinden… Na een pauze moet Android opnieuw opstarten.'})
-            await aio.to_thread(ready)
             await ws.send_json({'state':b['name']+' openen…'})
+            await aio.to_thread(ready)
             await aio.to_thread(launch,b)
+            if repo and RECHECK in request.app:request.app[RECHECK].put_nowait(repo)
             stream=None
             if modern:
                 try:
@@ -327,15 +347,41 @@ async def close_idle():
         if running:await aio.to_thread(run,'emu','kill')
         last=None
 
+async def collect_previews(recheck):
+    # Download only. Keep the periodic scan independent of individual app launches.
+    next_scan=0
+    while True:
+        try:
+            config=json.loads((root/'config.json').read_text())
+            try:
+                selected=[await aio.wait_for(recheck.get(),max(0,next_scan-time.monotonic()))]
+            except TimeoutError:
+                selected=config
+                next_scan=time.monotonic()+120
+            for repo in selected:
+                b=config[repo]
+                key=b['id']
+                if key in jobs:continue
+                try:
+                    state=await refresh_status(repo)
+                    if state=='download' and key not in jobs:
+                        jobs[key]=Preparation(b,automatic=True)
+                except Exception as e:print('Preview scan',repo,type(e).__name__,flush=True)
+        except Exception as e:
+            print('Preview config',type(e).__name__,flush=True)
+            await aio.sleep(120)
+
 async def background(app):
     async def work():
         while True:
             try:await close_idle()
             except Exception as e:print('App scan',type(e).__name__,flush=True)
             await aio.sleep(3)
-    worker=aio.create_task(work())
+    app[RECHECK]=aio.Queue()
+    workers=[aio.create_task(work()),aio.create_task(collect_previews(app[RECHECK]))]
     yield
-    worker.cancel()
+    for worker in workers:worker.cancel()
+    await aio.gather(*workers,return_exceptions=True)
 
 if __name__=='__main__':
     app=web.Application()

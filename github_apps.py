@@ -90,11 +90,16 @@ def sync(online=True):
     tmp.replace(index)
     return items
 
+def trusted_preview(run,sha):
+    return (run['event'] in ('push','workflow_dispatch') and
+            (run['head_sha'],run['head_branch'],run['conclusion'],run['path'])==
+            (sha,'main','success','.github/workflows/preview.yml'))
+
 def prepare_preview(repo,pkg,sha,run_id):
     import tempfile,zipfile,shutil
     from updates import verify, JAVA,TOOLS
     run=api(repo,'/actions/runs/'+str(int(run_id)))
-    if (run['head_sha'],run['event'],run['head_branch'],run['conclusion'],run['path'])!=(sha,'workflow_dispatch','main','success','.github/workflows/preview.yml'):
+    if not trusted_preview(run,sha):
         raise ValueError('Unexpected workflow')
     artifacts=api(repo,'/actions/runs/'+str(int(run_id))+'/artifacts')['artifacts']
     artifact,=[a for a in artifacts if a['name']=='preview-'+sha and not a['expired']]

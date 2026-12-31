@@ -37,14 +37,15 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(api.call_count,2)
                 api.assert_called_with('demo','/commits/main')
 
-    def test_only_documentation(self):
+    def test_same_inputs(self):
         old,new='a'*40,'b'*40
         doc=dict(filename='README.md',status='modified')
         for files,expected in [([doc],True),([dict(doc,filename='docs/setup.md')],True),
                 ([doc,dict(doc,filename='lib/main.dart')],False),([dict(doc,status='renamed')],False),
-                ([doc]*300,False),([],False)]:
+                ([dict(doc,filename='test/unit.dart')],True),([dict(doc,filename='assets/logo.png')],False),
+                ([dict(doc,filename='.github/workflows/preview.yml')],False),([doc]*300,False),([],False)]:
             with patch.object(p,'api',return_value=dict(status='ahead',files=files)):
-                self.assertEqual(p.docs_only('demo',old,new),expected)
+                self.assertEqual(p.same_inputs('demo',old,new),expected)
 
     async def test_idle_limit_and_memory(self):
         with patch.object(p,'busy',p.aio.Lock()), patch.object(p,'ours',return_value=True), patch.object(p,'run') as run, patch.object(p,'available_ram') as ram:
@@ -93,12 +94,42 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
         sha='a'*40
         for status,conclusion,expected in [('queued',None,'queued'),('in_progress',None,'building'),
                 ('completed','failure','failed'),('completed','success','download')]:
-            run=dict(head_sha=sha,event='workflow_dispatch',status=status,conclusion=conclusion,
+            run=dict(id=1,head_branch='main',path='.github/workflows/preview.yml',head_sha=sha,event='push',status=status,conclusion=conclusion,
                      created_at=p.datetime.now().astimezone().isoformat())
             with patch.object(p,'cached_preview',return_value=None),patch.object(p,'api',
-                    side_effect=[{'sha':sha},{'workflow_runs':[dict(run,head_sha='b'*40),run]}]) as api:
+                    side_effect=[{'sha':sha},{'workflow_runs':[dict(run,event='pull_request'),run]},{'artifacts':[dict(name='preview-'+sha,expired=False)]}]) as api:
                 self.assertEqual(p.menu_status('demo'),expected)
-                self.assertEqual([c.args[1] for c in api.call_args_list],['/commits/main',p.runs_for(sha)])
+                self.assertEqual([c.args[1] for c in api.call_args_list[:2]],['/commits/main',p.runs])
+                self.assertFalse(any(c.args[1].endswith('/dispatches') for c in api.call_args_list))
+
+    def test_skip_checks_only_push(self):
+        old,new='a'*40,'b'*40
+        run=dict(id=2,event='push',head_sha=new,head_branch='main',conclusion='success',
+                 path='.github/workflows/preview.yml',created_at=p.datetime.now().astimezone().isoformat())
+        prior=dict(run,id=1,head_sha=old)
+        results=[dict(workflow_runs=[run,prior]),dict(artifacts=[]),
+                 dict(status='ahead',files=[dict(status='modified',filename='test/demo.dart')]),
+                 dict(artifacts=[dict(name='preview-'+old,expired=False)])]
+        with patch.object(p,'api',side_effect=results):
+            self.assertEqual(p.latest('demo',new),prior)
+        for event in ('workflow_dispatch','push'):
+            self.assertTrue(p.trusted_preview(dict(run,event=event),new))
+        for change in (dict(event='pull_request'),dict(head_branch='other'),dict(path='android.yml'),dict(head_sha=old),dict(conclusion='failure')):
+            self.assertFalse(p.trusted_preview(dict(run,**change),new))
+
+    async def test_auto_download_never_dispatches(self):
+        job=AsyncMock(automatic=True)
+        github=AsyncMock()
+        sha='a'*40
+        with patch.object(p,'cached_preview',return_value=None),patch.object(p,'latest',return_value=None):
+            with self.assertRaises(RuntimeError):
+                await p.build_for_commit(job,{},'demo',github,sha)
+        github.assert_not_called()
+        run=dict(id=3,head_sha=sha,conclusion='success',created_at=p.datetime.now().astimezone().isoformat())
+        with patch.object(p,'cached_preview',return_value=None),patch.object(p,'latest',return_value=run),patch.object(p,'prepare_preview') as prepare:
+            await p.build_for_commit(job,{'id':'app'},'demo',github,sha)
+            prepare.assert_called_once_with('demo','app',sha,3)
+        github.assert_not_called()
 
     async def test_menu_status_without_launch(self):
         app=web.Application()
@@ -112,6 +143,34 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(await ws.receive_json(timeout=3),{'id':'example.app','status':'new'})
                 self.assertEqual(api.call_count,2)
                 build.assert_not_called()
+
+    async def test_green_launch_without_network_then_refresh(self):
+        import hashlib
+        app=web.Application()
+        app[p.RECHECK]=p.aio.Queue()
+        app.router.add_get('/preview',p.live)
+        entry=dict(id='example.app',name='Demo')
+        async def frame(ws):await ws.send_bytes(b'frame')
+        with tempfile.TemporaryDirectory() as d,patch.dict(p.os.environ,PREVIEW_TOKEN='test'),patch.object(p,'root',Path(d)):
+            (p.root/'config.json').write_text(json.dumps({'demo':entry}))
+            apk=p.root/'demo-preview.apk'
+            apk.write_bytes(b'local')
+            info=dict(id='example.app.preview',path=str(apk),hash=hashlib.sha256(b'local').hexdigest(),sha='a'*40)
+            (p.root/'demo-preview.json').write_text(json.dumps(info))
+            with patch.object(p,'statuses',{'demo':(p.time.monotonic()+60,'ready')}),patch.object(p,'api',side_effect=AssertionError) as api, \
+                    patch.object(p,'ready'),patch.object(p,'launch') as launch,patch.object(p,'frames',frame):
+                async with TestClient(TestServer(app)) as client:
+                    async with client.ws_connect('/preview?status=1',headers={'X-Preview':'test'}) as ws:
+                        await ws.receive_json()
+                        self.assertEqual((await ws.receive_json())['status'],'ready')
+                        await ws.send_str('main:example.app')
+                        self.assertEqual((await ws.receive_json(timeout=2))['state'],'Demo openen…')
+                        self.assertEqual(await ws.receive_bytes(timeout=2),b'frame')
+                        launch.assert_called_once_with(dict(entry,**info))
+                        api.assert_not_called()
+                        self.assertEqual(app[p.RECHECK].get_nowait(),'demo')
+            apk.write_bytes(b'changed')
+            self.assertIsNone(p.cached_preview('demo'))
 
     async def test_touch_lifecycle_and_bounded_frames(self):
         from fast_preview import Stream

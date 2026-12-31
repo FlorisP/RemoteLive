@@ -64,7 +64,12 @@ ws.onmessage=async e=>{
       status.textContent='Controleren…'
       btn.children[1].append(status)
       rows.set(app.id,status)
-      btn.onclick=()=>{$('section').hidden=true;$('#retry').hidden=false;ws.send('v2:main:'+app.id)}
+      btn.onclick=()=>{
+        $('section').hidden=true
+        $('#retry').hidden=false
+        $('#status').textContent=app.name+' openen…'
+        ws.send('v2:main:'+app.id)
+      }
       $('section').append(btn)
     }
     return
