@@ -12,7 +12,7 @@ def execute(args, **kwargs):
 def api(repo,url):
     if not re.fullmatch('[a-zA-Z0-9-]+',repo):raise ValueError('repository')
     base='https://api.github.com/repos/FlorisP/'+repo
-    if not url.startswith(('/releases/','/actions/','/commits/')):raise ValueError('route')
+    if not url.startswith(('/releases/','/actions/','/commits/','/compare/')):raise ValueError('route')
     cred=output(['git','credential','fill'],input=f'protocol=https\nhost=github.com\npath=FlorisP/{repo}.git\n\n'.encode(),env=dict(os.environ,GIT_TERMINAL_PROMPT='0',GCM_INTERACTIVE='never'))
     token=next(line[9:] for line in cred.splitlines() if line.startswith(b'password='))
     args=['curl.exe','-q','-fsS','--max-time','35','-H','@-']

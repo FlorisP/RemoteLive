@@ -37,6 +37,58 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(api.call_count,2)
                 api.assert_called_with('demo','/commits/main')
 
+    def test_only_documentation(self):
+        old,new='a'*40,'b'*40
+        doc=dict(filename='README.md',status='modified')
+        for files,expected in [([doc],True),([dict(doc,filename='docs/setup.md')],True),
+                ([doc,dict(doc,filename='lib/main.dart')],False),([dict(doc,status='renamed')],False),
+                ([doc]*300,False),([],False)]:
+            with patch.object(p,'api',return_value=dict(status='ahead',files=files)):
+                self.assertEqual(p.docs_only('demo',old,new),expected)
+
+    async def test_idle_limit_and_memory(self):
+        with patch.object(p,'busy',p.aio.Lock()), patch.object(p,'ours',return_value=True), patch.object(p,'run') as run, patch.object(p,'available_ram') as ram:
+            ram.return_value=4*1024**3
+            with patch.object(p,'last',p.time.monotonic()-86395):
+                await p.close_idle()
+                run.assert_not_called()
+                ram.return_value-=1
+                async with p.busy:await p.close_idle()
+                run.assert_not_called()
+                await p.close_idle()
+                run.assert_called_once_with('emu','kill')
+            run.reset_mock()
+            ram.return_value=None
+            with patch.object(p,'last',p.time.monotonic()-86401):
+                await p.close_idle()
+                run.assert_called_once_with('emu','kill')
+
+    async def test_leave_during_build(self):
+        app=web.Application()
+        app.router.add_get('/preview',p.live)
+        entry=dict(id='example.app',name='Demo')
+        release=p.aio.Event()
+        async def prepare(job,b):
+            await job.report('building','Building')
+            await release.wait()
+            await job.report('fetching','Downloading')
+            return dict(id=b['id']+'.preview')
+        with patch.dict(p.os.environ,PREVIEW_TOKEN='test'),patch.object(p,'entries',return_value=[entry]),patch.object(p,'preview',side_effect=prepare) as build,patch.object(p,'ready') as boot:
+            async with TestClient(TestServer(app)) as client:
+                for _ in range(2):
+                    async with client.ws_connect('/preview',headers={'X-Preview':'test'}) as ws:
+                        await ws.receive_json()
+                        await ws.send_str('v2:main:'+entry['id'])
+                        while (await ws.receive_json(timeout=2))['state']!='Building':pass
+                    await p.aio.sleep(.03)
+                job=p.jobs[entry['id']]
+                release.set()
+                await job.task
+                self.assertEqual(job.state,'fetching')
+                build.assert_awaited_once()
+                boot.assert_not_called()
+                self.assertNotIn(entry['id'],p.jobs)
+
     def test_menu_only_reads_current_main(self):
         sha='a'*40
         for status,conclusion,expected in [('queued',None,'queued'),('in_progress',None,'building'),

@@ -21,10 +21,10 @@ section button:nth-child(3n+2) b{background:#b4adff}
 section button:nth-child(3n) b{background:#ffcb86}
 section span{min-width:0;overflow-wrap:anywhere}
 small{display:block;color:#bcc5df;font-size:14px;font-weight:500;margin-top:4px}
-small[data-state=ready],small[data-state=download]{color:#70f6cc}
-small[data-state=building],small[data-state=queued]{color:#ffcb86}
+button:has(small[data-state=ready]) i,small[data-state=ready]{color:#70f6cc}
+small[data-state=fetching],small[data-state=download],small[data-state=building],small[data-state=queued]{color:#ffcb86}
 small[data-state=failed]{color:#ffaba8}
-i{margin-left:auto;color:#70f6cc;font-style:normal}
+i{margin-left:auto;color:#bcc5df;font-style:normal}
 footer{display:flex;justify-content:center;gap:12px;padding:6px}
 canvas{display:block;touch-action:none;width:min(100vw,calc((100dvh - 60px)/2));height:auto;margin:auto}
 [hidden]{display:none!important}
@@ -36,7 +36,7 @@ canvas{display:block;touch-action:none;width:min(100vw,calc((100dvh - 60px)/2));
 <script>
 const $=s=>document.querySelector(s), screenView=$('canvas'), ctx=screenView.getContext('2d')
 const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/preview?status=1')
-const labels={ready:'Klaar op de pc',download:'Gebouwd · tik om op te halen',new:'Tik om te bouwen',building:'Testen en compileren…',queued:'In de wachtrij',failed:'Build mislukt · tik om opnieuw te proberen',unknown:'Status onbekend'}
+const labels={ready:'Klaar op de pc',fetching:'Downloaden en controleren…',checking:'Controleren…',download:'Gebouwd · tik om op te halen',new:'Tik om te bouwen',building:'Testen en compileren…',queued:'In de wachtrij',failed:'Build mislukt · tik om opnieuw te proberen',unknown:'Status onbekend'}
 const rows=new Map()
 let error='',down,seq=0,painted=0,direct=false,move=0
 function fail(text){

@@ -6,14 +6,14 @@ from pathlib import Path
 from aiohttp import web, WSMsgType
 from github_apps import root, api, prepare_preview
 from updates import SDK
-from pool import available_ram
+from pool import available_ram, IDLE_SECONDS, MIN_AVAILABLE
 from fast_preview import connection
 
 adb=SDK/'platform-tools/adb.exe'
 device='emulator-5580'
 avd='RemoteLiveTest'
 busy=aio.Lock()
-compiling=aio.Lock()
+jobs={}
 last=time.monotonic()
 
 def run(*args,timeout=12):
@@ -89,26 +89,36 @@ async def frames(ws):
             prev=frame
         await aio.sleep(.045)
 
-async def preview(ws,b):
+async def preview(job,b):
     config=json.loads((root/'config.json').read_text())
     repo,=[k for k,v in config.items() if v['id']==b['id']]
     async def github(path):return await aio.to_thread(api,repo,path)
     statuses.pop(repo,None)
     sha=(await github('/commits/main'))['sha']
     for _ in range(3):
-        try:build=await build_for_commit(ws,b,repo,github,sha)
+        try:build=await build_for_commit(job,b,repo,github,sha)
         finally:statuses.pop(repo,None)
         newest=(await github('/commits/main'))['sha']
         if newest==sha and build is not None:return build
-        await ws.send_json({'state':'Er is een nieuwere commit. Laatste versie ophalen…'})
+        await job.report('checking','Er is een nieuwere commit. Laatste versie ophalen…')
         sha=newest
     raise RuntimeError('Main changed repeatedly')
+
+def docs_only(repo,old,new):
+    if not all(re.fullmatch('[a-f0-9]{40}',sha) for sha in (old,new)):return False
+    diff=api(repo,f'/compare/{old}...{new}')
+    files=diff['files']
+    # GitHub caps compare responses at 300 files. Never trust a partial list.
+    def doc(path):
+        return re.fullmatch(r'(?i)(README|CHANGELOG|CONTRIBUTING|AGENTS|SECURITY|CODE_OF_CONDUCT)[.]md|docs/.+[.]md',path)
+    return (diff['status']=='ahead' and 0<len(files)<300 and
+            all(f['status'] in ('modified','added','removed') and doc(f['filename']) for f in files))
 
 def cached_preview(repo,sha):
     cache=root/(repo+'-preview.json')
     try:
         saved=json.loads(cache.read_text())
-        if saved['sha']==sha:
+        if saved['sha']==sha or docs_only(repo,saved['sha'],sha):
             with open(saved['path'],'rb') as f:
                 if hashlib.file_digest(f,'sha256').hexdigest()==saved['hash']:return saved
     except (OSError,ValueError,KeyError,TypeError):
@@ -128,7 +138,10 @@ def reusable(current):
 def menu_status(repo):
     sha=api(repo,'/commits/main')['sha']
     runs=runs_for(sha)
-    if cached_preview(repo,sha):return 'ready'
+    saved=cached_preview(repo,sha)
+    if saved:
+        config=json.loads((root/'config.json').read_text())
+        if saved.get('id')==config[repo]['id']+'.preview':return 'ready'
     current=latest(api(repo,runs),sha)
     if reusable(current):return 'download'
     if not current or current['conclusion']=='success':return 'new'
@@ -139,27 +152,31 @@ statuses={}
 async def watch_menu(ws):
     config=json.loads((root/'config.json').read_text())
     async def update(repo):
+        key=config[repo]['id']
+        if key in jobs:
+            await ws.send_json({'id':key,'status':jobs[key].state})
+            return
         expires,state=statuses.get(repo,(0,None))
         if time.monotonic()>=expires:
             try:state=await aio.to_thread(menu_status,repo)
             except Exception:state='unknown'
             ttl=15 if state in ('building','queued','unknown') else 90
             statuses[repo]=(time.monotonic()+ttl,state)
-        await ws.send_json({'id':config[repo]['id'],'status':state})
+        if key in jobs:state=jobs[key].state
+        await ws.send_json({'id':key,'status':state})
     while not ws.closed:
         await aio.gather(*(update(repo) for repo in config))
         await aio.sleep(15)
 
-async def build_for_commit(ws,b,repo,github,sha):
+async def build_for_commit(job,b,repo,github,sha):
     runs=runs_for(sha)
     saved=await aio.to_thread(cached_preview,repo,sha)
     if saved:return saved
     dispatched=False
     for attempt in range(160):
-        if ws.closed:raise ConnectionError()
         current=latest(await github(runs),sha)
         if reusable(current):
-            await ws.send_json({'state':'Testversie controleren…'})
+            await job.report('fetching','Testversie downloaden en controleren…')
             return await aio.to_thread(prepare_preview,repo,b['id'],sha,current['id'])
         if not current or current['status']=='completed':
             if (await github('/commits/main'))['sha']!=sha:
@@ -173,9 +190,46 @@ async def build_for_commit(ws,b,repo,github,sha):
         elif not dispatched:
             dispatched=True
             previous=None
-        await ws.send_json({'state':f"Main {sha[:7]} testen en compileren… Dit kan meerdere minuten duren. Je kunt later terugkomen."})
+        await job.report('building',f"Main {sha[:7]} testen en compileren… De pc haalt de testversie automatisch op. Je kunt later terugkomen.")
         await aio.sleep(15)
     raise TimeoutError()
+
+class Preparation:
+    """One user-requested job per app, independent of any viewing socket."""
+    def __init__(self,b):
+        self.state='checking'
+        self.message='Nieuwste commit op main zoeken…'
+        self.changed=aio.Event()
+        self.task=aio.create_task(preview(self,b))
+        self.task.add_done_callback(lambda task:self.finish(b['id'],task))
+
+    def finish(self,key,task):
+        jobs.pop(key,None)
+        self.changed.set()
+        if not task.cancelled() and task.exception():
+            print('Test main',type(task.exception()).__name__,flush=True)
+
+    async def report(self,state,message):
+        self.state,self.message=state,message
+        self.changed.set()
+        self.changed=aio.Event()
+
+    async def follow(self,ws):
+        disconnect=aio.create_task(ws.receive())
+        try:
+            while True:
+                changed=self.changed
+                await ws.send_json({'state':self.message})
+                if self.task.done():return self.task.result()
+                progress=aio.create_task(changed.wait())
+                try:
+                    await aio.wait({self.task,disconnect,progress},return_when=aio.FIRST_COMPLETED)
+                    if disconnect.done():return None
+                    if self.task.done():return self.task.result()
+                finally:progress.cancel()
+        finally:
+            disconnect.cancel()
+            await aio.gather(disconnect,return_exceptions=True)
 
 async def live(request):
     global last
@@ -196,28 +250,16 @@ async def live(request):
     choice=msg.data.removeprefix('v2:')
     b=next((x for x in apps if x['id']==choice.removeprefix('main:')),None)
     if not b:return ws
-    if compiling.locked():
-        await ws.send_json({'error':'Een andere testversie wordt voorbereid. Probeer het straks opnieuw.'})
+    try:
+        key=b['id']
+        if key not in jobs:jobs[key]=Preparation(b)
+        build=await jobs[key].follow(ws)
+        if build is None:return ws
+        if build['id']!=key+'.preview':raise ValueError('Wrong preview package')
+        b=dict(b,**build)
+    except Exception:
+        if not ws.closed:await ws.send_json({'error':'Testversie niet beschikbaar. Controleer GitHub Actions of probeer het later opnieuw.'})
         return ws
-    async with compiling:
-        try:
-            await ws.send_json({'state':'Nieuwste commit op main zoeken…'})
-            job=aio.create_task(preview(ws,b))
-            disconnect=aio.create_task(ws.receive())
-            try:
-                await aio.wait({job,disconnect},return_when=aio.FIRST_COMPLETED)
-                if disconnect.done():return ws
-                build=job.result()
-            finally:
-                disconnect.cancel()
-                job.cancel()
-                await aio.gather(job,disconnect,return_exceptions=True)
-            if build['id']!=b['id']+'.preview':raise ValueError('Wrong preview package')
-            b=dict(b,**build)
-        except Exception as e:
-            print('Test main',type(e).__name__,flush=True)
-            if not ws.closed:await ws.send_json({'error':'Testversie niet beschikbaar. Controleer GitHub Actions of probeer het later opnieuw.'})
-            return ws
     if ws.closed:return ws
     if busy.locked():
         await ws.send_json({'error':'De testtelefoon is al in gebruik.'})
@@ -273,14 +315,24 @@ async def live(request):
         finally:last=time.monotonic()
     return ws
 
+async def close_idle():
+    global last
+    if busy.locked() or last is None:return
+    ram=available_ram()
+    if time.monotonic()-last<IDLE_SECONDS and (ram is None or ram>=MIN_AVAILABLE):return
+    checked=last
+    running=await aio.to_thread(ours)
+    if busy.locked() or checked!=last:return
+    async with busy:
+        if running:await aio.to_thread(run,'emu','kill')
+        last=None
+
 async def background(app):
     async def work():
         while True:
-            try:
-                if not busy.locked() and (time.monotonic()-last>900 or available_ram()<4*1024**3):
-                    if await aio.to_thread(ours) and not busy.locked():await aio.to_thread(run,'emu','kill')
+            try:await close_idle()
             except Exception as e:print('App scan',type(e).__name__,flush=True)
-            await aio.sleep(15)
+            await aio.sleep(3)
     worker=aio.create_task(work())
     yield
     worker.cancel()
