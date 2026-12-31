@@ -9,25 +9,26 @@
 *{box-sizing:border-box}
 body{margin:0;color:#f6f7ff;background:radial-gradient(ellipse at 70% 0,#232745,transparent 58%),#0c1022;font-family:system-ui,sans-serif;min-height:100svh}
 main{width:min(100%,1120px);padding:max(26px,env(safe-area-inset-top)) clamp(18px,5vw,36px) max(28px,env(safe-area-inset-bottom));margin:auto}
-header,h2{display:flex;align-items:center}
+header{display:flex;align-items:center}
 header{font-weight:850;font-size:21px;letter-spacing:-.9px;gap:10px}
 header span{color:#70f6cc}
 small{font-size:12px;letter-spacing:0;font-weight:600;color:#b9bfd7;margin-left:auto}
 small:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#70f6cc;margin-right:7px;box-shadow:0 0 12px #70f6cc99}
-h1{font-size:clamp(31px,6vw,46px);letter-spacing:-.055em;line-height:1.12;margin:clamp(30px,7vh,70px) 0 24px}
-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,306px),1fr));gap:20px}
-a{border-radius:24px;overflow:hidden;text-decoration:none;background:#1a2038;color:inherit;box-shadow:0 10px 24px #02051844,inset 0 0 0 1px #ffffff12;transition:transform .15s;touch-action:manipulation}
-a:active{transform:scale(.977)}a:focus-visible{outline:3px solid #70f6cc;outline-offset:4px}
-a svg{width:100%;display:block}
-h2{font-size:clamp(18px,5vw,22px);margin:0;padding:14px 18px;letter-spacing:-.65px}
-h2{display:grid;grid-template-columns:1fr auto;row-gap:4px}
-.state{grid-column:1;grid-row:2;font-size:13px;font-weight:550;letter-spacing:0;color:#c4cce1;display:flex;align-items:center;gap:7px}
-.state:before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+h1{font-size:clamp(24px,7vw,36px);letter-spacing:-.055em;line-height:1.12;margin:24px 0 18px}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,306px),1fr));gap:10px}
+a{color:inherit;text-decoration:none;touch-action:manipulation}
+a:focus-visible{outline:3px solid #70f6cc;outline-offset:3px}
+nav a{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:20px;background:#202842}
+nav a:active{background:#324363}
+nav svg{width:44px;height:44px;flex:none;border-radius:14px;background:#384ab9}
+h2{flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px;font-weight:650;margin:0}
+.state{margin-top:3px;font-size:14px;font-weight:500;color:#bcc5df;display:flex;align-items:center;gap:7px}
+.state:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 [data-state=ready]{color:#70f6cc}
 [data-state=starting],[data-state=waiting],[data-state=stopping]{color:#ffcb6b}
 [data-state=playing]{color:#96bfff}
 [data-state=failed],[data-state=offline]{color:#ffa0a6}
-h2:after{grid-column:2;grid-row:1/3;content:'';width:36px;height:36px;border-radius:50%;margin-left:auto;background:#70f6cc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M14 11L25 18L14 25Z' fill='%230e1530' stroke='%230e1530' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E")}
+nav a:after{content:'';border-block:7px solid transparent;border-left:11px solid #70f6cc}
 p{text-align:center;font-size:13px;color:#a8afca;margin:24px 0 0}
 @media(min-width:660px) and (max-height:500px){h1{display:none}nav{margin-top:16px;grid-template-columns:1fr 1fr}main{padding-top:14px}p{margin-top:12px}}
 </style>
@@ -37,7 +38,7 @@ p{text-align:center;font-size:13px;color:#a8afca;margin:24px 0 0}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="sparkles" fill="#fff" opacity=".55"><circle cx="51" cy="108" r="6"/><circle cx="259" cy="26" r="5"/><path d="M80 24l4 15 15 4-15 4-4 15-4-15-15-4 15-4zm208 58 4 15 15 4-15 4-4 15-4-15-15-4 15-4z"/></g></defs></svg>
 <nav>
 <a href="/party">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs>
 <linearGradient id="sun" x2="1" y2="1"><stop stop-color="#ffac46"/><stop offset="1" stop-color="#ff5c58"/></linearGradient>
 <g id="bob"><rect x="-52" y="-44" width="104" height="130" rx="51" fill="currentColor"/><rect x="-40" y="-24" width="80" height="60" rx="30" fill="#f3a570"/><rect x="-40" y="-28" width="80" height="59" rx="30" fill="#ffda9d"/><path d="M-14 -6v10M14 -6v10" stroke="#211938" stroke-width="8" stroke-linecap="round"/><path d="M-6 15q6 7 12 0" fill="none" stroke="#211938" stroke-width="4" stroke-linecap="round"/></g>
@@ -49,7 +50,7 @@ p{text-align:center;font-size:13px;color:#a8afca;margin:24px 0 0}
 <g transform="translate(180 102) rotate(-6)"><use href="#bob" transform="scale(1.18)" color="#e72a53"/><path d="M-48-81l21 17 26-28 25 28 24-17-10 44h-76z" fill="#ffdb42" stroke="#cc6916" stroke-width="4" stroke-linejoin="round"/><rect x="-41" y="-51" width="82" height="13" rx="6" fill="#fff58b"/><path d="M0-76l9 10-9 10-9-10z" fill="#ff4863"/></g>
 </svg><h2>Party Bobs<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/brain">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="night" x2=".95" y2=".6"><stop stop-color="#4338b8"/><stop offset="1" stop-color="#9f56f7"/></linearGradient><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#fff" opacity=".16"/></pattern></defs>
 <rect width="360" height="152" fill="url(#night)"/><rect width="360" height="152" fill="url(#grid)"/>
 <ellipse cx="180" cy="80" rx="133" ry="38" transform="rotate(-17 180 80)" fill="none" stroke="#d3d5ff" stroke-width="2" opacity=".55"/>
@@ -62,86 +63,91 @@ p{text-align:center;font-size:13px;color:#a8afca;margin:24px 0 0}
 <path d="M30 90h20m-10-10v20m269-62h20m-10-10v20M103 118l14 14m0-14-14 14" stroke="#73ffe5" stroke-width="6" stroke-linecap="round"/>
 </svg><h2>Brainmaxxing 9000<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/wordfitt">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="mint" x2="1" y2="1"><stop stop-color="#55e8b3"/><stop offset="1" stop-color="#10969a"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#mint)"/>
 <path d="M0 134Q75 77 176 117T360 91V152H0" fill="#08716a" opacity=".22"/>
 <g text-anchor="middle" font-size="42" font-weight="900" fill="#154752">
-<g transform="translate(68 81) rotate(-10)"><rect x="-32" y="-28" width="64" height="66" rx="11" fill="#08716a"/><rect x="-32" y="-33" width="64" height="64" rx="11" fill="#fff5ce"/><text y="15">W</text></g>
-<g transform="translate(142 70) rotate(4)"><rect x="-32" y="-28" width="64" height="66" rx="11" fill="#08716a"/><rect x="-32" y="-33" width="64" height="64" rx="11" fill="#fff5ce"/><text y="15">O</text></g>
-<g transform="translate(216 82) rotate(-4)"><rect x="-32" y="-28" width="64" height="66" rx="11" fill="#08716a"/><rect x="-32" y="-33" width="64" height="64" rx="11" fill="#fff5ce"/><text y="15">R</text></g>
-<g transform="translate(290 71) rotate(9)"><rect x="-32" y="-28" width="64" height="66" rx="11" fill="#08716a"/><rect x="-32" y="-33" width="64" height="64" rx="11" fill="#fff5ce"/><text y="15">D</text></g>
+<g transform="translate(180 76) rotate(-8) scale(1.48)"><rect x="-32" y="-28" width="64" height="66" rx="11" fill="#08716a"/><rect x="-32" y="-33" width="64" height="64" rx="11" fill="#fff5ce"/><text y="15">W</text></g>
 </g></svg><h2>Wordfitt<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/crashpets">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-crashpets" x2="1" y2="1"><stop stop-color="#faab4e"/><stop offset="1" stop-color="#e65161"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-crashpets)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><path d="M-48 38Q-61 8-46-50L-15-30Q0-36 15-30L46-50Q61 8 48 38Q0 66-48 38Z"/><path d="M-22 0V10M22 0V10M-5 20L0 25 5 20" fill="none" stroke="#462b54" stroke-width="9"/><circle cx="-33" cy="21" r="6" fill="#ff987b"/><circle cx="33" cy="21" r="6" fill="#ff987b"/></g>
 </svg><h2>Crash Pets<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/dine">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-dine" x2="1" y2="1"><stop stop-color="#c08dff"/><stop offset="1" stop-color="#6242bd"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-dine)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><path d="M-52 46V-42H-31V-21H-14V-52H14V-21H31V-42H52V46H17V25A17 17 0 0 0-17 25V46Z"/><path d="M-32-3V8M32-3V8" stroke="#45226f" stroke-width="10"/></g>
 </svg><h2>Death Is No Excuse<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/driftgear">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-driftgear" x2="1" y2="1"><stop stop-color="#ff635c"/><stop offset="1" stop-color="#982963"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-driftgear)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><g transform="rotate(-9)"><path d="M-67 24V-7L-46-12 -22-33H24L46-9 68-3V24Z"/><path fill="#473157" d="M-31-10L-17-25H18L31-10Z"/><path d="M-49 23h18M32 23h18" stroke="#382647" stroke-width="30"/></g></g>
 </svg><h2>Drift Gear<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/kitchen">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-kitchen" x2="1" y2="1"><stop stop-color="#ffce76"/><stop offset="1" stop-color="#f96b45"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-kitchen)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><path d="M-35 42V-2A23 23 0 1 1-24-44A28 28 0 0 1 24-44A23 23 0 1 1 35-2V42Z"/><path d="M-30 20H30M-14-4V15M14-4V15" stroke="#ff9468" stroke-width="7"/></g>
 </svg><h2>Kitchen Royale<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/roomies">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-roomies" x2="1" y2="1"><stop stop-color="#7ddcec"/><stop offset="1" stop-color="#6665c9"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-roomies)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><path d="M-43-4V44H43V-4L0-44Z"/><path d="M-55 1L0-50 55 1" stroke="#ff9262" stroke-width="14"/><path fill="#705399" d="M-12 44V8Q0-8 12 8V44Z"/></g>
 </svg><h2>My Little Roomies<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/roomies2">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-roomies2" x2="1" y2="1"><stop stop-color="#ffb9cf"/><stop offset="1" stop-color="#bb69ba"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-roomies2)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><path d="M-43-4V44H43V-4L0-44Z"/><path d="M-55 1L0-50 55 1" stroke="#ff9262" stroke-width="14"/><path fill="#705399" d="M-12 44V8Q0-8 12 8V44Z"/><circle cx="44" cy="-27" r="23" fill="#704291"/><text x="44" y="-17" font-size="29" text-anchor="middle" font-weight="900">2</text></g>
 </svg><h2>My Little Roomies 2<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/nauti">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-nauti" x2="1" y2="1"><stop stop-color="#40ebd3"/><stop offset="1" stop-color="#1370cc"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-nauti)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><path d="M-30 0Q15-74 68 0Q15 74-30 0L-63 31V-31Z"/><circle cx="34" cy="-6" r="8" fill="#184e83"/><path d="M1-23Q-13 0 1 23" stroke="#31c2dc" stroke-width="10" fill="none"/></g>
 </svg><h2>Nauti Gills<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/rockshot">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-rockshot" x2="1" y2="1"><stop stop-color="#869afa"/><stop offset="1" stop-color="#482c90"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-rockshot)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><g transform="rotate(-22)"><circle r="46"/><ellipse rx="79" ry="15" stroke="#ffb553" stroke-width="10" fill="none"/><circle cx="-8" cy="-21" r="10" fill="#b9a2ff"/></g></g>
 </svg><h2>Planet Rockshot<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/punchball">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-punchball" x2="1" y2="1"><stop stop-color="#b0e953"/><stop offset="1" stop-color="#009c91"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-punchball)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><circle r="51"/><path d="M0-22L21-7 13 17H-13L-21-7Z M-47-17L-34-31 -26-40 -23-23Z M47-17L34-31 26-40 23-23Z M-9 47L-34 34 -16 29Z M9 47L34 34 16 29Z" fill="#156361"/></g>
 </svg><h2>Punchball<span class="state" aria-live="polite">Controleren…</span></h2></a>
 <a href="/spinblades">
-<svg viewBox="0 0 360 152" aria-hidden="true">
+<svg viewBox="104 0 152 152" aria-hidden="true">
 <defs><linearGradient id="bg-spinblades" x2="1" y2="1"><stop stop-color="#6feeff"/><stop offset="1" stop-color="#2751cc"/></linearGradient></defs>
 <rect width="360" height="152" fill="url(#bg-spinblades)"/>
 <use href="#sparkles"/>
 <g transform="translate(180 76)" fill="#fff9dc" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 6px 0 #11183b40)"><path d="M0-21Q14-62 55-46L25-15 58 26Q55 41 36 50L0 24-45 54Q-61 30-45 4L-23 4-50-42Q-26-57-10-47Z"/><circle r="17" fill="#1c579b"/><circle r="8" fill="#76fcff"/></g>
 </svg><h2>Spinblades<span class="state" aria-live="polite">Controleren…</span></h2></a>
+<a href="/sandbox">
+<svg viewBox="0 0 152 152" aria-hidden="true">
+<rect width="152" height="152" fill="#5842ae"/>
+<g stroke="#352579" stroke-width="5" stroke-linejoin="round">
+<rect x="22" y="79" width="52" height="52" rx="9" fill="#70f6cc"/>
+<rect x="78" y="79" width="52" height="52" rx="9" fill="#ff9485"/>
+<path d="M37 73L76 18L115 73Z" fill="#ffcf70"/>
+</g></svg><h2>Sandbox<span class="state" aria-live="polite">Controleren…</span></h2></a>
 </nav>
 <p>De game draait op je pc. Jij speelt hier.</p>
 </main>

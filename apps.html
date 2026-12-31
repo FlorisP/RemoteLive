@@ -11,7 +11,7 @@ body{margin:0;color:#f6f7ff;background:radial-gradient(ellipse at 70% 0,#232745,
 main{width:min(100%,760px);padding:24px 20px;margin:auto}
 a,button{color:inherit;font:inherit;font-weight:650;text-decoration:none;cursor:pointer;background:#202842;border:none;border-radius:20px;padding:10px 16px}
 a{color:#70f6cc;display:inline-block}
-h1{font-size:36px;letter-spacing:-.05em;margin:28px 0 6px}
+h1{font-size:clamp(24px,7vw,36px);letter-spacing:-.05em;margin:24px 0 18px}
 p{color:#bcc5df;line-height:1.55;margin:6px 0 22px}
 section{display:grid;gap:10px}
 section button{display:flex;text-align:left;gap:14px;align-items:center;padding:15px 16px}
@@ -30,7 +30,6 @@ canvas{display:block;touch-action:none;width:min(100vw,calc((100dvh - 60px)/2));
 [hidden]{display:none!important}
 </style>
 <main><a href="/">‹ Games</a><h1>Apps live testen</h1>
-<p>Tik op een app voor de nieuwste versie van <strong>main</strong>. Een nieuwe build kan enkele minuten duren. Je testgegevens blijven op de pc.</p>
 <section></section><p id="status">Verbinden…</p><a id="retry" href="/apps" hidden>Terug naar apps</a></main>
 <div hidden><canvas width="540" height="1080"></canvas><footer><button>‹ Terug</button><a href="/apps">Alle apps</a></footer></div>
 <script>
