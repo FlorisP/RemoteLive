@@ -1,5 +1,7 @@
 # RemoteLive
 
+[Android-app](App/README.md) · [Download RemoteLive.apk](https://github.com/FlorisP/RemoteLive/releases/latest/download/RemoteLive.apk)
+
 Open op je telefoon met Tailscale het adres uit `%LOCALAPPDATA%\PartyBobs\BobLive\address.txt`. Kies op **/** een game. **‹ Games** brengt je terug. **⛶** opent volledig scherm. De pc moet ingeschakeld zijn en de gebruiker aangemeld. Elke game heeft één speler tegelijk en stopt uiterlijk na 24 uur zonder speler. De stream geeft beeld, aanrakingen en het bestaande spelgeluid door. Tik in het spel of op de luidspreker om geluid te activeren. De luidspreker rechtsboven dempt alleen deze browser. De browser onthoudt de keuze voor alle spellen op dit adres.
 
 ## Geluid
@@ -22,6 +24,7 @@ Een scène zonder actieve audiobronnen blijft stil. Controleer bij problemen het
 | Nauti Gills | /nauti | Library/nautiLivePlayer |
 | Planet Rockshot | /rockshot | Library/rockshotLivePlayer |
 | Punchball | /punchball | Library/punchballLivePlayer |
+| Sandbox | /sandbox | Library/sandboxLivePlayer |
 | Spinblades | /spinblades | Library/spinbladesLivePlayer |
 
 De Windows-taak `RemoteLive` start bij aanmelding. De Python-supervisor start de Tailscale-gateway en één lokale server per aanwezig project. De gateway accepteert alleen persoonlijke, ongetagde apparaten van dezelfde gebruiker. De apparaatnaam is `remote-live`. Hergebruik de bestaande profielmap voor dezelfde Tailscale-identiteit en hetzelfde IP-adres. De oude hoofdlink opent nu het keuzescherm. De oude WebSocket-route `/live` blijft werken voor Party Bobs.
@@ -36,7 +39,7 @@ De actieve sessie streeft naar 60 FPS. Zonder speler gaat Unity naar 1 FPS en st
 
 ## Installatie op Windows
 
-1. Zet de Unity-projecten naast `~UnityScripts`. Controleer de geïnstalleerde Unity-versies. Alleen aanwezige projecten krijgen een lokale server.
+1. Kloon FlorisP/RemoteLive als C:/Floris/Unity/~RemoteLive. Zet de Unity-projecten naast `~RemoteLive`. Controleer de geïnstalleerde Unity-versies. Alleen aanwezige projecten krijgen een lokale server.
 2. Gebruik Python 3.12 en Go volgens `tail/go.mod`. Voer hier `./Setup.ps1` uit, eventueel met `-Go 'pad/naar/go.exe'`. De omgeving en gateway komen in `%LOCALAPPDATA%\RemoteLive`. Installeer bij een eerste inrichting met `./Install.ps1` en start met `Start-ScheduledTask RemoteLive`. Laat oude PrivatePlay-taken uitgeschakeld. Start nooit twee gateways op hetzelfde profiel.
 3. Meld zo nodig het apparaat aan via de tijdelijke link in `%LOCALAPPDATA%\PartyBobs\BobLive\login.txt`. Houd het profiel, de link en alle sessiesleutels privé. De gateway opent geen LAN-poort.
 4. Voor onderhoud aan de server maak je `%LOCALAPPDATA%\RemoteLive\stop` aan. Wacht tot de taak gestopt is, bouw bij Go-wijzigingen opnieuw en start de taak. Het serverlog staat in dezelfde map onder `private.log`.
@@ -51,7 +54,7 @@ Voer hier `go test -C tail ./...` uit voor routecontroles. Voor de mobiele brows
 
 ## Nieuw spel of andere startscène
 
-Zet in de root van een nieuw Unity-project naast `~UnityScripts` een bestand `RemoteLive.json` met `{}`. Neem dat bestand mee in Git. Kies in de gedeelde Build Settings een startscène. De taak zoekt elke drie seconden naar nieuwe aanmeldingen en voegt de menukaart, lokale poort en testkopie automatisch toe. Pas de gedeelde spellenlijst of HTML hiervoor niet aan.
+Zet in de root van een nieuw Unity-project naast `~RemoteLive` een bestand `RemoteLive.json` met `{}`. Neem dat bestand mee in Git. Kies in de gedeelde Build Settings een startscène. De taak zoekt elke drie seconden naar nieuwe aanmeldingen en voegt de menukaart, lokale poort en testkopie automatisch toe. Pas de gedeelde spellenlijst of HTML hiervoor niet aan.
 
 De standaardroute bestaat uit kleine letters en cijfers uit de mapnaam. Voor een eigen unieke route of liggend scherm kun je bijvoorbeeld `{"route":"mijn-spel","landscape":true}` gebruiken. Gebruik voor nieuwe spellen het Input System met de touch-adapter. Een optioneel batchscript kan in een verborgen map `.RemoteLive` naast de scène staan. De bestaande projecten leggen hun instellingen in hun eigen `RemoteLive.json` vast. Voorbeeld voor Nauti Gills
 

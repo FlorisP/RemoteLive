@@ -182,7 +182,7 @@ func serveGame(w http.ResponseWriter, r *http.Request, public string, games map[
 		states := make(map[string]string)
 		recent := make(map[string]int64)
 		for id, g := range games {
-			path := filepath.Join("..", "..", g.Project, "Library", "BobLive", "state.txt")
+			path := filepath.Join("..", g.Project, "Library", "BobLive", "state.txt")
 			states[id], recent[id] = sessionStatus(path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -215,7 +215,7 @@ func serveGame(w http.ResponseWriter, r *http.Request, public string, games map[
 		return
 	}
 	page, err := os.ReadFile("player.html")
-	link, e := os.ReadFile(filepath.Join("..", "..", g.Project, "Library", "BobLive", "phone-link.txt"))
+	link, e := os.ReadFile(filepath.Join("..", g.Project, "Library", "BobLive", "phone-link.txt"))
 	_, key, ok := strings.Cut(string(link), "#")
 	if err != nil || e != nil || !ok || !regexp.MustCompile("^[A-Za-z0-9_-]{43}$").MatchString(key) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

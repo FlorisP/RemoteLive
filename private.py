@@ -46,7 +46,7 @@ if __name__ == '__main__':
                     continue
                 published = len(games)
             for name,game in games.items():
-                root = base.parents[1]/game['project']
+                root = base.parent/game['project']
                 if (root/'ProjectSettings/ProjectVersion.txt').is_file():
                     pool.caches[name] = root/'Library/BobLive'
                     ensure(name,pool.caches[name],[sys.executable,'-u','server.py','--auto','--private'])
@@ -64,6 +64,6 @@ if __name__ == '__main__':
             if name=='gateway':
                 proc.terminate()
             else:
-                (base.parents[1]/games[name]['project']/'Library/BobLive/phone-stop').touch()
+                (base.parent/games[name]['project']/'Library/BobLive/phone-stop').touch()
         for proc in children.values():
             proc.wait(timeout=20)

@@ -24,7 +24,7 @@ link = CACHE / ('phone-link.txt' if auto else 'link.txt')
 play_task = None
 last_seen = 0
 pool = Pool(Path(os.environ['LOCALAPPDATA'])/'RemoteLive',
-            {key:host.BASE.parents[1]/cfg['project']/'Library/BobLive'
+            {key:host.BASE.parent/cfg['project']/'Library/BobLive'
              for key,cfg in host.GAMES.items()})
 ID = host.ID
 
@@ -34,7 +34,7 @@ async def launch():
     try:
         notified = False
         while viewer:
-            pool.caches.update({key:host.BASE.parents[1]/cfg['project']/'Library/BobLive'
+            pool.caches.update({key:host.BASE.parent/cfg['project']/'Library/BobLive'
                                 for key,cfg in host.read_games().items()})
             if pool.reserve(ID):
                 break

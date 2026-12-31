@@ -1,10 +1,10 @@
 name: RemoteLive Android
 on:
   pull_request:
-    paths: ['.RemoteLive/App/**', '.github/workflows/remotelive-android.yml']
+    paths: ['App/**', '.github/workflows/remotelive-android.yml']
   push:
     branches: [main]
-    paths: ['.RemoteLive/App/**', '.github/workflows/remotelive-android.yml']
+    paths: ['App/**', '.github/workflows/remotelive-android.yml']
   workflow_dispatch:
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 35
     defaults:
       run:
-        working-directory: .RemoteLive/App
+        working-directory: App
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -37,7 +37,7 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
-      - run: echo "BUILD_NUMBER=$((1 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - run: echo "BUILD_NUMBER=$((3 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - run: bash tool/build.sh
       - name: Sign and verify
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -49,7 +49,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: RemoteLive-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .RemoteLive/App/dist/RemoteLive.apk
+          path: App/dist/RemoteLive.apk
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
@@ -76,7 +76,7 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify --verbose --print-certs release/RemoteLive.apk > cert
           grep -Fx "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT" cert
-          build=$((1 + GITHUB_RUN_NUMBER))
+          build=$((3 + GITHUB_RUN_NUMBER))
           "$tools/aapt" dump badging release/RemoteLive.apk > manifest
           grep -F "package: name='nl.florisp.remotelive' versionCode='$build' " manifest
           head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)

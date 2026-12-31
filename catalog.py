@@ -33,7 +33,7 @@ def start_scene(root):
     return scene
 
 
-def discover(games, parent=BASE.parents[1]):
+def discover(games, parent=BASE.parent):
     # Keep assigned IDs and ports stable until the supervisor exits.
     projects = {g['project'] for g in games.values()}
     used = {g['port'] for g in games.values()}
