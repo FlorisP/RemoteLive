@@ -10,15 +10,15 @@ De Flutter-app opent het menu en de speler van je eigen [RemoteLive-server](../R
 
 ## Apps live testen
 
-Open Apps in het menu en kies een app. De Android-testomgeving op je pc heeft eigen gegevens. Een live test installeert niets op je telefoon. Gebruik voor echte toesteltests de ge�nstalleerde app.
+Kies **Apps**. Tik op de naam om de release te openen of op **Test main** voor de laatste gepushte commit. De eerste compilatie duurt enkele minuten. Zie [Flutter-apps](../README.md#flutter-apps). De Android-testomgeving op je pc heeft eigen gegevens. Een live test installeert niets op je telefoon. Gebruik voor echte toesteltests de geïnstalleerde app.
 
 ## Updates
 
-Open **Updates** onder het menu. Geef Android eenmalig toestemming om via RemoteLive apps te installeren. Zet **Automatisch bijwerken** aan en sta meldingen toe voor bevestigingsverzoeken. Dit kan mobiele data gebruiken. Installeer nieuwe spellen afzonderlijk. **Alles bijwerken** behandelt alleen oudere, al geïnstalleerde spellen.
+Open **Updates** onder het menu. Geef Android eenmalig toestemming om via RemoteLive apps te installeren. Zet **Automatisch bijwerken** aan en sta meldingen toe voor bevestigingsverzoeken. Dit kan mobiele data gebruiken. Installeer nieuwe apps en games afzonderlijk. **Alles bijwerken** behandelt alleen oudere, al geïnstalleerde apps en games.
 
 De app vraagt de pc via Tailscale om ondertekende appreleases en gecontroleerde Unity-testbuilds. Openen en terugkeren naar het menu versnellen de controle. In het menu controleert de app elke minuut, op de achtergrond plant Android ongeveer elke 15 minuten een taak. Energiebesparing, een gestopte app, een slapende pc en een uitgeschakelde VPN kunnen dit uitstellen. Spellen opslaan voor een update blijft verstandig. Android kan het spel bij installatie sluiten.
 
-Bij een bevestigingsmelding tik je erop of kies je in de app opnieuw **Bijwerken**. Na annuleren probeert de app die versie alleen op verzoek opnieuw. Handhaaf Play Protect. De app weigert afwijkende ondertekeningen en downgrades. De updater werkt alleen met de vertrouwde testhandtekening en de bijbehorende Android-pakketnamen. De RemoteLive-app zelf blijft via GitHub Releases beschikbaar.
+Bij een bevestigingsmelding tik je erop of kies je in de app opnieuw **Bijwerken**. Na annuleren probeert de app die versie alleen op verzoek opnieuw. Handhaaf Play Protect. De app weigert afwijkende ondertekeningen en downgrades. De updater controleert Unity-testondertekening of een vooraf toegestane combinatie van app-ID en releasecertificaat. De RemoteLive-app zelf blijft via GitHub Releases beschikbaar.
 
 ## Ontwikkeling
 
@@ -33,8 +33,8 @@ BUILD_NUMBER=1 bash tool/build.sh
 
 De lokale build is unsigned. Gebruik voor lokale ontwikkeling `flutter run` op een testtoestel. Test ook een onbereikbaar adres, starten met een opgeslagen adres, portret en landschap, geluid, aanrakingen, de terugknop en hervatten na een verborgen app.
 
-## Automatische APK
+## APK op verzoek
 
-[RemoteLive Android](https://github.com/FlorisP/RemoteLive/actions/workflows/remotelive-android.yml) draait voor wijzigingen aan deze app of de workflow, en handmatig. PR’s analyseren, testen en bouwen zonder signing. Op main tekent tool/package.sh de APK met alias remotelive uit REMOTELIVE_KEYSTORE_BASE64 (PKCS12) en REMOTELIVE_KEYSTORE_PASSWORD. De verwachte certificaatvingerafdruk staat vast in de workflow. Houd de sleutel en het wachtwoord buiten Git.
+[RemoteLive Android](https://github.com/FlorisP/RemoteLive/actions/workflows/remotelive-android.yml) draait voor wijzigingen aan deze app of de workflow, en handmatig. Pushes en PR’s draaien analyse en tests. Alleen bij een handmatige run op main bouwt de workflow de APK en tekent tool/package.sh de APK met alias remotelive uit REMOTELIVE_KEYSTORE_BASE64 (PKCS12) en REMOTELIVE_KEYSTORE_PASSWORD. De verwachte certificaatvingerafdruk staat vast in de workflow. Houd de sleutel en het wachtwoord buiten Git.
 
 Alleen de releasejob publiceert de gecontroleerde APK van de actuele main in de openbare repository. App-ID `nl.florisp.remotelive`, versiecode 3 plus het workflowvolgnummer. Houd de teller bij een workflowmigratie hoger dan alle eerdere versies. Server- en spelwijzigingen vereisen geen nieuwe APK.

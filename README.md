@@ -37,6 +37,18 @@ Maximaal vier RemoteLive-editors tellen mee, inclusief opstarten en afsluiten. D
 
 De actieve sessie streeft naar 60 FPS. Zonder speler gaat Unity naar 1 FPS en stopt de stream. Na 24 uur zonder speler sluit de kopie. Elke drie seconden controleert de server het beschikbare fysieke geheugen van Windows. Onder 4 GB (4.096 MiB) sluit eerst de langst inactieve testkopie. De server wacht tot die is afgesloten en meet opnieuw voordat hij eventueel een volgende sluit. Actieve spelers, opstartende kopieën en de gewone editor blijven ongemoeid. Controleer de meting in het projectlog via `RemoteLive target`. De server beheert `Library/BobLive/state.txt` zelf.
 
+## Flutter-apps
+
+Kies **Apps** in het menu. Tik op de naam om de gecontroleerde GitHub-release te openen. **Test main** gebruikt de laatste gepushte commit. Een push of pull request draait alleen analyse en tests. Op verzoek start de pc via Git Credential Manager de workflow `preview.yml` op main. Na geslaagde tests levert die een tijdelijk privéartefact voor Android x64. De pc controleert de workflow, commit en SHA-256, ondertekent lokaal met de Android-debugsleutel en verifieert de pakketnaam met achtervoegsel `.preview`. Een herhaalde test van dezelfde commit gebruikt de lokale kopie. Bij een lange wachttijd kun je terug naar het menu en later opnieuw **Test main** kiezen.
+
+De liveweergave deelt één aparte Android-emulator. Tikken, vegen, lang indrukken en Terug werken via de stream. De beeldsnelheid hangt af van de emulator en verbinding. Audio, camera, multitouch en echte toestelfuncties worden niet doorgestuurd. De emulator heeft eigen opslag. Gebruik testaccounts en testgegevens. Handelingen in een gekoppelde onlinedienst kunnen wel echte gegevens wijzigen. Na 15 minuten zonder speler of bij minder dan 4 GB vrij RAM wordt de ongebruikte emulator afgesloten.
+
+### Installatie op de pc
+
+- Gebruik de Android SDK onder `%LOCALAPPDATA%/Android/Sdk`, een eigen AVD `RemoteLiveTest` met Google APIs x86_64, Android 33, 540×1080 en 240 dpi. Reserveer emulatorpoort 5580. Gebruik geen persoonlijk Google-account. De lokale service luistert alleen op 127.0.0.1:18694. De gateway controleert de Tailscale-eigenaar en de WebSocket-origin.
+- Gebruik voor GitHub de bestaande Git Credential Manager van de Windows-gebruiker met toegang tot de gekozen repositories, releases en Actions. Bewaar geen toegangssleutels in de repository. Per app bevat `%LOCALAPPDATA%/RemoteLive/apps/config.json` een vermelding met als sleutel de repositorynaam binnen FlorisP en velden `id`, `name`, `cert` (SHA-256 van het releasecertificaat in kleine letters zonder dubbele punten) en `asset` (vaste naam van de APK). Controleer deze waarden tegen een vertrouwde release. Voeg op Android de SHA-256 van de UTF-8-tekst `id:cert` toe aan appPins voor een nieuwe app. Houd de lijst en APK’s privé.
+- De server controleert om de vijf minuten de laatste releases. De app controleert het certificaat zelfstandig. Testversies gaan nooit naar de telefoon. De oude Android-client ontvangt alleen games. Controleer `apps/private.log` en `apps/index.json` in de runtime-map. Test met `python -m unittest test_preview test_updates test_catalog test_pool` vanuit de serveromgeving en `go test ./...` in tail.
+
 ## Spelupdates voor eigen apparaten
 
 Standaard vereist de scanner een publicatiebewijs met bijbehorende SHA-256 uit de Party Bobs-releasetaak. Voor alle gecontroleerde lokale testbuilds is expliciete toestemming van de pc-eigenaar nodig. Het lokale bestand `%LOCALAPPDATA%/RemoteLive/allow-local-tests` schakelt die optie in. Verwijder het om na de volgende controle terug te gaan naar uitsluitend gepubliceerde builds.

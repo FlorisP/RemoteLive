@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess as sp
 import sys
+import secrets
 import time
 
 base = Path(__file__).resolve().parent
@@ -30,6 +31,7 @@ def ensure(name, cache, command):
             stdin=sp.DEVNULL,stdout=log,stderr=log,creationflags=sp.CREATE_NO_WINDOW)
 
 if __name__ == '__main__':
+    os.environ['PREVIEW_TOKEN']=secrets.token_hex(32)
     stop.unlink(missing_ok=True)
     try:
         pool = Pool(runtime, {})
@@ -50,6 +52,8 @@ if __name__ == '__main__':
                 if (root/'ProjectSettings/ProjectVersion.txt').is_file():
                     pool.caches[name] = root/'Library/BobLive'
                     ensure(name,pool.caches[name],[sys.executable,'-u','server.py','--auto','--private'])
+            if (runtime/'apps/config.json').is_file():
+                ensure('preview',runtime/'apps',[sys.executable,'-u','preview.py'])
             ensure('gateway',runtime,[runtime/'RemoteLive.exe'])
             try:
                 available = available_ram()
@@ -61,7 +65,7 @@ if __name__ == '__main__':
             time.sleep(3)
     finally:
         for name,proc in children.items():
-            if name=='gateway':
+            if name in ('gateway','preview'):
                 proc.terminate()
             else:
                 (base.parent/games[name]['project']/'Library/BobLive/phone-stop').touch()

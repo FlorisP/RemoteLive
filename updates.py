@@ -24,9 +24,9 @@ def command(*args):
                            creationflags=sp.CREATE_NO_WINDOW).decode('utf8','replace')
 
 
-def verify(path, package):
+def verify(path, package, signer=SIGNER):
     cert = command(JAVA, '-jar', TOOLS/'lib/apksigner.jar','verify','--print-certs',path)
-    if re.findall(r'^Signer #\d+ certificate SHA-256 digest: (\w+)',cert,re.M) != [SIGNER]:
+    if re.findall(r'^Signer #\d+ certificate SHA-256 digest: (\w+)',cert,re.M) != [signer]:
         raise ValueError('Unexpected APK signer')
     info = command(TOOLS/'aapt.exe','dump','badging',path)
     match = re.match(r"package: name='([^']+)' versionCode='(\d+)'",info)

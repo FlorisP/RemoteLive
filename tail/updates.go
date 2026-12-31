@@ -37,7 +37,8 @@ func watchBuilds(dir string) {
 func serveUpdates(w http.ResponseWriter, r *http.Request, dir string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.Header.Get("X-RemoteLive-App") != "1" {
+	client := r.Header.Get("X-RemoteLive-App")
+	if client != "1" && client != "2" {
 		http.NotFound(w, r)
 		return
 	}
@@ -46,6 +47,13 @@ func serveUpdates(w http.ResponseWriter, r *http.Request, dir string) {
 	if err != nil || json.Unmarshal(data, &entries) != nil {
 		http.Error(w, "Builds unavailable", 503)
 		return
+	}
+	if client == "2" {
+		var apps []localBuild
+		extra, err := os.ReadFile(filepath.Join(dir, "apps", "index.json"))
+		if err == nil && json.Unmarshal(extra, &apps) == nil {
+			entries = append(entries, apps...)
+		}
 	}
 	if r.URL.Path == "/updates" {
 		items := make([]buildInfo, 0, len(entries))

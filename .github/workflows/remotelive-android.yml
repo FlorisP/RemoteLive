@@ -39,14 +39,15 @@ jobs:
       - run: flutter test --no-pub
       - run: echo "BUILD_NUMBER=$((3 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - run: bash tool/build.sh
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
       - name: Sign and verify
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
           KEYSTORE_BASE64: ${{ secrets.REMOTELIVE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.REMOTELIVE_KEYSTORE_PASSWORD }}
         run: bash tool/package.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         with:
           name: RemoteLive-${{ github.run_id }}-${{ github.run_attempt }}
           path: App/dist/RemoteLive.apk
@@ -56,7 +57,7 @@ jobs:
 
   release:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: remotelive-release

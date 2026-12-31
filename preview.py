@@ -1,0 +1,202 @@
+"""Private, single-user Android test device. No desktop or physical phone input."""
+import asyncio as aio
+from datetime import datetime
+import hashlib, json, os, re, subprocess as sp, time
+from pathlib import Path
+from aiohttp import web, WSMsgType
+from github_apps import root, sync, api, prepare_preview
+from updates import SDK
+from pool import available_ram
+
+adb=SDK/'platform-tools/adb.exe'
+device='emulator-5580'
+avd='RemoteLiveTest'
+busy=aio.Lock()
+compiling=aio.Lock()
+last=time.monotonic()
+
+def run(*args,timeout=12):
+    command=[adb,'-s',device,*args]
+    for attempt in range(4):
+        try:
+            return sp.check_output(command,timeout=timeout,stderr=sp.PIPE,creationflags=sp.CREATE_NO_WINDOW)
+        except sp.CalledProcessError as e:
+            if attempt==3 or args[0]=='emu' or not any(msg in e.stderr for msg in (b'not found',b'offline',b'daemon',b'no devices')):raise
+            time.sleep(1)
+
+def ours():
+    try:
+        return run('emu','avd','name',timeout=5).splitlines()[0]==avd.encode()
+    except (OSError,sp.SubprocessError,IndexError):
+        return False
+
+def ready():
+    if not ours():
+        if available_ram()<6*1024**3: raise RuntimeError('Onvoldoende vrij geheugen')
+        if device in sp.check_output([adb,'devices']).decode(): raise RuntimeError('Emulatorpoort bezet')
+        sp.Popen([SDK/'emulator/emulator.exe','-avd',avd,'-no-window','-no-snapshot','-gpu','swiftshader_indirect',
+                  '-no-boot-anim','-port','5580','-no-metrics','-camera-back','none','-camera-front','none'],
+                 creationflags=sp.CREATE_NO_WINDOW,stdout=sp.DEVNULL,stderr=sp.DEVNULL,stdin=sp.DEVNULL)
+    for _ in range(120):
+        try:
+            if ours() and run('shell','getprop','sys.boot_completed').strip()==b'1':
+                run('shell','input','keyevent','KEYCODE_WAKEUP')
+                run('shell','wm','dismiss-keyguard')
+                run('shell','settings','put','system','screen_off_timeout','86400000')
+                return
+        except sp.SubprocessError: pass
+        time.sleep(2)
+    raise RuntimeError('Android start niet')
+
+def entries():
+    return json.loads((root/'index.json').read_text())
+
+def launch(b):
+    pkg=b['id']
+    if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_.]+',pkg):raise ValueError()
+    installed=run('shell','pm','list','packages','--show-versioncode',pkg).decode()
+    if not re.search(r'^package:'+re.escape(pkg)+r'\s+versionCode:'+str(b['version'])+r'\s*$',installed,re.M):
+        with open(b['path'],'rb') as f:
+            if hashlib.file_digest(f,'sha256').hexdigest()!=b['hash']:raise ValueError()
+        if b'Success' not in run('install','-r',b['path'],timeout=150):raise ValueError()
+    component=run('shell','cmd','package','resolve-activity','--brief',pkg).decode().splitlines()[-1]
+    if not re.fullmatch(re.escape(pkg)+r'/[\w.$]+',component): raise ValueError()
+    run('shell','am','start','-W','-n',component,timeout=40)
+
+def gesture(values):
+    if values==['back']:return ['keyevent','4']
+    if len(values)!=5 or any(type(n)!=int for n in values):raise ValueError()
+    x,y,u,v,t=values
+    if not (0<=x<540 and 0<=u<540 and 0<=y<1080 and 0<=v<1080 and 0<=t<=1500):raise ValueError()
+    if abs(x-u)+abs(y-v)<9 and t<400:return ['tap',str(x),str(y)]
+    return ['swipe',*map(str,values)]
+
+async def frames(ws):
+    prev=None
+    ping=0
+    while not ws.closed:
+        if time.monotonic()>ping:
+            await ws.ping()
+            ping=time.monotonic()+15
+        frame=await aio.to_thread(run,'exec-out','screencap','-p')
+        if frame.startswith(b'\x89PNG') and frame!=prev:
+            await ws.send_bytes(frame)
+            prev=frame
+        await aio.sleep(.045)
+
+async def preview(ws,b):
+    config=json.loads((root/'config.json').read_text())
+    repo,=[k for k,v in config.items() if v['id']==b['id']]
+    async def github(path):return await aio.to_thread(api,repo,path)
+    sha=(await github('/commits/main'))['sha']
+    if not re.fullmatch('[a-f0-9]{40}',sha):raise ValueError()
+    cache=root/(repo+'-preview.json')
+    if cache.exists():
+        saved=json.loads(cache.read_text())
+        if saved['sha']==sha and Path(saved['path']).exists():
+            with open(saved['path'],'rb') as f:
+                if hashlib.file_digest(f,'sha256').hexdigest()==saved['hash']:return saved
+    path='/actions/workflows/preview.yml'
+    runs=path+'/runs?event=workflow_dispatch&branch=main&head_sha='+sha
+    dispatched=False
+    for attempt in range(160):
+        if ws.closed:raise ConnectionError()
+        results=(await github(runs))['workflow_runs']
+        current=next((r for r in results if r['head_sha']==sha and r['event']=='workflow_dispatch'),None)
+        if current and current['conclusion']=='success' and time.time()-datetime.fromisoformat(current['created_at']).timestamp()<250000:
+            await ws.send_json({'state':'Testversie controleren…'})
+            return await aio.to_thread(prepare_preview,repo,b['id'],sha,current['id'])
+        if not current or current['status']=='completed':
+            if not dispatched:
+                previous=current and current['id']
+                await github(path+'/dispatches')
+                dispatched=True
+            elif (current and current['id']!=previous) or attempt>6:
+                raise RuntimeError('Preview failed')
+        elif not dispatched:
+            dispatched=True
+            previous=None
+        await ws.send_json({'state':f"Main {sha[:7]} testen en compileren… Dit kan meerdere minuten duren. Je kunt later terugkomen."})
+        await aio.sleep(15)
+    raise TimeoutError()
+
+async def live(request):
+    global last
+    if not os.environ.get('PREVIEW_TOKEN') or request.headers.get('X-Preview')!=os.environ['PREVIEW_TOKEN']:raise web.HTTPForbidden()
+    ws=web.WebSocketResponse(max_msg_size=1024,autoping=True)
+    await ws.prepare(request)
+    await ws.send_json({'apps':[dict(name=b['name'],id=b['id'],version=b['version']) for b in entries()]})
+    msg=await ws.receive()
+    if msg.type!=WSMsgType.TEXT:return ws
+    test=msg.data.startswith('main:')
+    b=next((x for x in entries() if x['id']==msg.data.removeprefix('main:')),None)
+    if not b:return ws
+    if test:
+        if compiling.locked():
+            await ws.send_json({'error':'Een andere testversie wordt voorbereid. Probeer het straks opnieuw.'})
+            return ws
+        async with compiling:
+            try:
+                await ws.send_json({'state':'Nieuwste commit op main zoeken…'})
+                job=aio.create_task(preview(ws,b))
+                disconnect=aio.create_task(ws.receive())
+                try:
+                    await aio.wait({job,disconnect},return_when=aio.FIRST_COMPLETED)
+                    if disconnect.done():return ws
+                    build=job.result()
+                finally:
+                    disconnect.cancel()
+                    job.cancel()
+                    await aio.gather(job,disconnect,return_exceptions=True)
+                b=dict(b,**build)
+            except Exception as e:
+                print('Test main',type(e).__name__,flush=True)
+                if not ws.closed:await ws.send_json({'error':'Testversie niet beschikbaar. Probeer de release of controleer de tests in GitHub Actions.'})
+                return ws
+    if ws.closed:return ws
+    if busy.locked():
+        await ws.send_json({'error':'De testtelefoon is al in gebruik.'})
+        return ws
+    async with busy:
+        try:
+            await ws.send_json({'state':'Android starten… De eerste keer kan dit enkele minuten duren.'})
+            await aio.to_thread(ready)
+            await ws.send_json({'state':b['name']+' openen…'})
+            await aio.to_thread(launch,b)
+            task=aio.create_task(frames(ws))
+            task.add_done_callback(lambda _:aio.create_task(ws.close()))
+            try:
+                async for msg in ws:
+                    if msg.type!=WSMsgType.TEXT:break
+                    args=gesture(json.loads(msg.data))
+                    await aio.to_thread(run,'shell','input',*args)
+            finally:
+                task.cancel()
+                await aio.gather(task,return_exceptions=True)
+        except Exception as e:
+            print('Preview',type(e).__name__,flush=True)
+            if not ws.closed:await ws.send_json({'error':'Starten mislukt. Probeer opnieuw.'})
+        finally:last=time.monotonic()
+    return ws
+
+async def background(app):
+    async def work():
+        refresh=0
+        while True:
+            try:
+                if time.monotonic()>refresh:
+                    refresh=time.monotonic()+300
+                    await aio.to_thread(sync)
+                if not busy.locked() and (time.monotonic()-last>900 or available_ram()<4*1024**3):
+                    if await aio.to_thread(ours) and not busy.locked():await aio.to_thread(run,'emu','kill')
+            except Exception as e:print('App scan',type(e).__name__,flush=True)
+            await aio.sleep(15)
+    worker=aio.create_task(work())
+    yield
+    worker.cancel()
+
+if __name__=='__main__':
+    app=web.Application()
+    app.cleanup_ctx.append(background)
+    app.router.add_get('/preview',live)
+    web.run_app(app,host='127.0.0.1',port=18694)

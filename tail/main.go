@@ -70,6 +70,26 @@ func main() {
 				return
 			}
 			switch r.URL.Path {
+			case "/apps":
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'")
+				http.ServeFile(w, r, "apps.html")
+				return
+			case "/preview":
+				token := os.Getenv("PREVIEW_TOKEN")
+				if token == "" || r.Header.Get("Origin") != public || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+					http.Error(w, "Forbidden", 403)
+					return
+				}
+				target, _ := url.Parse("http://127.0.0.1:18694")
+				proxy := httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
+					p.SetURL(target)
+					p.Out.Header.Del("Cookie")
+					p.Out.Header.Del("Authorization")
+					p.Out.Header.Set("X-Preview", token)
+				}}
+				proxy.ServeHTTP(w, r)
+				return
 			case "/route":
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Content-Type", "text/plain")

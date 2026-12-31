@@ -42,3 +42,19 @@ func TestUpdates(t *testing.T) {
 		}
 	}
 }
+
+func TestAppsRequireNewClient(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "apps"), 0700)
+	os.WriteFile(filepath.Join(dir, "updates.json"), []byte("[]"), 0600)
+	os.WriteFile(filepath.Join(dir, "apps", "index.json"), []byte(`[{"id":"test.app","path":"private.apk"}]`), 0600)
+	for _, client := range []string{"1", "2"} {
+		req := httptest.NewRequest("GET", "/updates", nil)
+		req.Header.Set("X-RemoteLive-App", client)
+		w := httptest.NewRecorder()
+		serveUpdates(w, req, dir)
+		if w.Code != 200 || strings.Contains(w.Body.String(), "private.apk") || strings.Contains(w.Body.String(), "test.app") != (client == "2") {
+			t.Fatal(client, w.Body.String())
+		}
+	}
+}
