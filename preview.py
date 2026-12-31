@@ -7,6 +7,7 @@ from aiohttp import web, WSMsgType
 from github_apps import root, sync, api, prepare_preview
 from updates import SDK
 from pool import available_ram
+from fast_preview import connection
 
 adb=SDK/'platform-tools/adb.exe'
 device='emulator-5580'
@@ -35,7 +36,7 @@ def ready():
         if available_ram()<6*1024**3: raise RuntimeError('Onvoldoende vrij geheugen')
         if device in sp.check_output([adb,'devices']).decode(): raise RuntimeError('Emulatorpoort bezet')
         sp.Popen([SDK/'emulator/emulator.exe','-avd',avd,'-no-window','-no-snapshot','-gpu','swiftshader_indirect',
-                  '-no-boot-anim','-port','5580','-no-metrics','-camera-back','none','-camera-front','none'],
+                  '-no-boot-anim','-port','5580','-grpc','8556','-grpc-use-token','-no-metrics','-camera-back','none','-camera-front','none'],
                  creationflags=sp.CREATE_NO_WINDOW,stdout=sp.DEVNULL,stderr=sp.DEVNULL,stdin=sp.DEVNULL)
     for _ in range(120):
         try:
@@ -49,13 +50,17 @@ def ready():
     raise RuntimeError('Android start niet')
 
 def entries():
-    return json.loads((root/'index.json').read_text())
+    config=json.loads((root/'config.json').read_text())
+    return [dict(id=c['id'],name=c['name']) for c in config.values()]
 
 def launch(b):
     pkg=b['id']
-    if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_.]+',pkg):raise ValueError()
+    if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_.]+[.]preview',pkg):raise ValueError()
     installed=run('shell','pm','list','packages','--show-versioncode',pkg).decode()
-    if not re.search(r'^package:'+re.escape(pkg)+r'\s+versionCode:'+str(b['version'])+r'\s*$',installed,re.M):
+    found=re.search(r'^package:'+re.escape(pkg)+r'\s+versionCode:(\d+)\s*$',installed,re.M)
+    if found and int(found[1])>b['version']:
+        raise ValueError('Refusing to downgrade the installed preview')
+    if not found or int(found[1])!=b['version']:
         with open(b['path'],'rb') as f:
             if hashlib.file_digest(f,'sha256').hexdigest()!=b['hash']:raise ValueError()
         if b'Success' not in run('install','-r',b['path'],timeout=150):raise ValueError()
@@ -89,6 +94,15 @@ async def preview(ws,b):
     repo,=[k for k,v in config.items() if v['id']==b['id']]
     async def github(path):return await aio.to_thread(api,repo,path)
     sha=(await github('/commits/main'))['sha']
+    for _ in range(3):
+        build=await build_for_commit(ws,b,repo,github,sha)
+        newest=(await github('/commits/main'))['sha']
+        if newest==sha and build is not None:return build
+        await ws.send_json({'state':'Er is een nieuwere commit. Laatste versie ophalen…'})
+        sha=newest
+    raise RuntimeError('Main changed repeatedly')
+
+async def build_for_commit(ws,b,repo,github,sha):
     if not re.fullmatch('[a-f0-9]{40}',sha):raise ValueError()
     cache=root/(repo+'-preview.json')
     if cache.exists():
@@ -107,6 +121,8 @@ async def preview(ws,b):
             await ws.send_json({'state':'Testversie controleren…'})
             return await aio.to_thread(prepare_preview,repo,b['id'],sha,current['id'])
         if not current or current['status']=='completed':
+            if (await github('/commits/main'))['sha']!=sha:
+                return None
             if not dispatched:
                 previous=current and current['id']
                 await github(path+'/dispatches')
@@ -123,56 +139,87 @@ async def preview(ws,b):
 async def live(request):
     global last
     if not os.environ.get('PREVIEW_TOKEN') or request.headers.get('X-Preview')!=os.environ['PREVIEW_TOKEN']:raise web.HTTPForbidden()
-    ws=web.WebSocketResponse(max_msg_size=1024,autoping=True)
+    ws=web.WebSocketResponse(max_msg_size=1024,autoping=True,compress=False)
     await ws.prepare(request)
-    await ws.send_json({'apps':[dict(name=b['name'],id=b['id'],version=b['version']) for b in entries()]})
+    apps=entries()
+    await ws.send_json({'apps':apps})
     msg=await ws.receive()
     if msg.type!=WSMsgType.TEXT:return ws
-    test=msg.data.startswith('main:')
-    b=next((x for x in entries() if x['id']==msg.data.removeprefix('main:')),None)
+    modern=msg.data.startswith('v2:')
+    choice=msg.data.removeprefix('v2:')
+    b=next((x for x in apps if x['id']==choice.removeprefix('main:')),None)
     if not b:return ws
-    if test:
-        if compiling.locked():
-            await ws.send_json({'error':'Een andere testversie wordt voorbereid. Probeer het straks opnieuw.'})
-            return ws
-        async with compiling:
+    if compiling.locked():
+        await ws.send_json({'error':'Een andere testversie wordt voorbereid. Probeer het straks opnieuw.'})
+        return ws
+    async with compiling:
+        try:
+            await ws.send_json({'state':'Nieuwste commit op main zoeken…'})
+            job=aio.create_task(preview(ws,b))
+            disconnect=aio.create_task(ws.receive())
             try:
-                await ws.send_json({'state':'Nieuwste commit op main zoeken…'})
-                job=aio.create_task(preview(ws,b))
-                disconnect=aio.create_task(ws.receive())
-                try:
-                    await aio.wait({job,disconnect},return_when=aio.FIRST_COMPLETED)
-                    if disconnect.done():return ws
-                    build=job.result()
-                finally:
-                    disconnect.cancel()
-                    job.cancel()
-                    await aio.gather(job,disconnect,return_exceptions=True)
-                b=dict(b,**build)
-            except Exception as e:
-                print('Test main',type(e).__name__,flush=True)
-                if not ws.closed:await ws.send_json({'error':'Testversie niet beschikbaar. Probeer de release of controleer de tests in GitHub Actions.'})
-                return ws
+                await aio.wait({job,disconnect},return_when=aio.FIRST_COMPLETED)
+                if disconnect.done():return ws
+                build=job.result()
+            finally:
+                disconnect.cancel()
+                job.cancel()
+                await aio.gather(job,disconnect,return_exceptions=True)
+            if build['id']!=b['id']+'.preview':raise ValueError('Wrong preview package')
+            b=dict(b,**build)
+        except Exception as e:
+            print('Test main',type(e).__name__,flush=True)
+            if not ws.closed:await ws.send_json({'error':'Testversie niet beschikbaar. Controleer GitHub Actions of probeer het later opnieuw.'})
+            return ws
     if ws.closed:return ws
     if busy.locked():
         await ws.send_json({'error':'De testtelefoon is al in gebruik.'})
         return ws
     async with busy:
         try:
-            await ws.send_json({'state':'Android starten… De eerste keer kan dit enkele minuten duren.'})
+            await ws.send_json({'state':'Testtelefoon verbinden… Na een pauze moet Android opnieuw opstarten.'})
             await aio.to_thread(ready)
             await ws.send_json({'state':b['name']+' openen…'})
             await aio.to_thread(launch,b)
-            task=aio.create_task(frames(ws))
+            stream=None
+            if modern:
+                try:
+                    stream=connection(root)
+                except (ImportError,OSError):
+                    pass
+            async def display():
+                nonlocal stream
+                if stream:
+                    try:
+                        await ws.send_json({'direct':True})
+                        return await stream.send(ws)
+                    except Exception as e:
+                        print('Stream fallback',type(e).__name__,flush=True)
+                        await stream.close()
+                        stream=None
+                        if ws.closed:return
+                        await ws.send_json({'direct':False})
+                await frames(ws)
+            task=aio.create_task(display())
             task.add_done_callback(lambda _:aio.create_task(ws.close()))
             try:
                 async for msg in ws:
                     if msg.type!=WSMsgType.TEXT:break
-                    args=gesture(json.loads(msg.data))
+                    event=json.loads(msg.data)
+                    if event==['ack']:
+                        if stream:stream.ack()
+                        continue
+                    if isinstance(event,list) and len(event)==3:
+                        if stream:await stream.pointer(event)
+                        continue
+                    args=gesture(event)
                     await aio.to_thread(run,'shell','input',*args)
             finally:
                 task.cancel()
                 await aio.gather(task,return_exceptions=True)
+                if stream:await stream.close()
+        except ConnectionError:
+            pass
         except Exception as e:
             print('Preview',type(e).__name__,flush=True)
             if not ws.closed:await ws.send_json({'error':'Starten mislukt. Probeer opnieuw.'})

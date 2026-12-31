@@ -14,25 +14,24 @@ a{color:#70f6cc;display:inline-block}
 h1{font-size:36px;letter-spacing:-.05em;margin:28px 0 6px}
 p{color:#bcc5df;line-height:1.55;margin:6px 0 22px}
 section{display:grid;gap:10px}
-article{display:flex;gap:6px}article button:first-child{flex:1;min-width:0}article button:last-child{font-size:14px;color:#70f6cc;background:#152f37;padding:10px}section button{display:flex;text-align:left;gap:14px;align-items:center;padding:15px 16px}
+section button{display:flex;text-align:left;gap:14px;align-items:center;padding:15px 16px}
 section button:active{background:#324363}
 b{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border-radius:14px;background:#70f6cc;color:#10142a;font-size:19px}
-article:nth-child(3n+2) b{background:#b4adff}
-article:nth-child(3n) b{background:#ffcb86}
-small{display:block;color:#bbc6e3;font-weight:450;margin-top:3px}
+section button:nth-child(3n+2) b{background:#b4adff}
+section button:nth-child(3n) b{background:#ffcb86}
 i{margin-left:auto;color:#70f6cc;font-style:normal}
 footer{display:flex;justify-content:center;gap:12px;padding:6px}
 canvas{display:block;touch-action:none;width:min(100vw,calc((100dvh - 60px)/2));height:auto;margin:auto}
 [hidden]{display:none!important}
 </style>
 <main><a href="/">‹ Games</a><h1>Apps live testen</h1>
-<p>De app draait op de testtelefoon van je pc. Tik op de app voor de release of kies Test main voor de nieuwste code. De eerste test kost een paar minuten. Testgegevens blijven op de pc.</p>
+<p>Tik op een app voor de nieuwste versie van <strong>main</strong>. De eerste keer kan dit enkele minuten duren. Je testgegevens blijven op de pc.</p>
 <section></section><p id="status">Verbinden…</p><a id="retry" href="/apps" hidden>Terug naar apps</a></main>
 <div hidden><canvas width="540" height="1080"></canvas><footer><button>‹ Terug</button><a href="/apps">Alle apps</a></footer></div>
 <script>
 const $=s=>document.querySelector(s), screenView=$('canvas'), ctx=screenView.getContext('2d')
 const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/preview')
-let error='',down,seq=0,painted=0
+let error='',down,seq=0,painted=0,direct=false,move=0
 function fail(text){
   $('main').hidden=false;$('div').hidden=true;$('section').hidden=true
   $('#status').textContent=text;$('#retry').hidden=false
@@ -41,6 +40,7 @@ ws.onclose=()=>fail(error||'Verbinding verbroken. Open de app opnieuw.')
 ws.onmessage=async e=>{
   if(typeof e.data==='string'){
     const msg=JSON.parse(e.data)
+    if('direct' in msg){direct=msg.direct;return}
     if(msg.error){error=msg.error;fail(error);return}
     if(msg.state){$('#status').textContent=msg.state;return}
     $('#status').textContent=msg.apps.length?'':'Nog geen apps beschikbaar.'
@@ -49,29 +49,40 @@ ws.onmessage=async e=>{
       btn.innerHTML='<b></b><span></span><i>▶</i>'
       btn.firstChild.textContent=app.name.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()
       btn.children[1].textContent=app.name
-      const version=document.createElement('small')
-      version.textContent='Release '+app.version
-      btn.children[1].append(version)
-      btn.onclick=()=>{$('section').hidden=true;$('#retry').hidden=false;ws.send(app.id)}
-      const row=document.createElement('article'),test=document.createElement('button')
-      test.textContent='Test main'
-      test.onclick=()=>{$('section').hidden=true;$('#retry').hidden=false;ws.send('main:'+app.id)}
-      row.append(btn,test)
-      $('section').append(row)
+      btn.onclick=()=>{$('section').hidden=true;$('#retry').hidden=false;ws.send('v2:main:'+app.id)}
+      $('section').append(btn)
     }
     return
   }
   const n=++seq,bitmap=await createImageBitmap(e.data)
   if(n>painted){painted=n;ctx.drawImage(bitmap,0,0,540,1080);$('main').hidden=true;$('div').hidden=false}
   bitmap.close()
+  if(direct&&ws.readyState===1)ws.send('["ack"]')
 }
 function point(e){
  const r=screenView.getBoundingClientRect()
  return [Math.max(0,Math.min(539,Math.floor(540*(e.clientX-r.left)/r.width))),Math.max(0,Math.min(1079,Math.floor(1080*(e.clientY-r.top)/r.height)))]
 }
-screenView.onpointerdown=e=>{if(e.isPrimary){screenView.setPointerCapture(e.pointerId);down=[point(e),Date.now()]}}
-screenView.onpointercancel=()=>down=null
-screenView.onpointerup=e=>{if(down&&e.isPrimary){ws.send(JSON.stringify([...down[0],...point(e),Math.min(1500,Date.now()-down[1])])) ;down=null}}
+function touch(phase,xy){if(ws.readyState===1)ws.send(JSON.stringify([phase,...xy]))}
+screenView.onpointerdown=e=>{
+ if(!e.isPrimary)return
+ screenView.setPointerCapture(e.pointerId)
+ down=[point(e),Date.now()]
+ if(direct)touch('down',down[0])
+}
+screenView.onpointermove=e=>{
+ if(!direct||!down||!e.isPrimary)return
+ down[0]=point(e)
+ if(!move)move=requestAnimationFrame(()=>{move=0;if(down&&direct)touch('move',down[0])})
+}
+function release(e){
+ if(!down||!e.isPrimary)return
+ cancelAnimationFrame(move);move=0
+ if(direct)touch('up',point(e))
+ else if(e.type==='pointerup')ws.send(JSON.stringify([...down[0],...point(e),Math.min(1500,Date.now()-down[1])]))
+ down=null
+}
+screenView.onpointerup=screenView.onpointercancel=release
 $('footer button').onclick=()=>ws.send('["back"]')
 window.onpagehide=()=>ws.close()
 </script>

@@ -34,4 +34,64 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
             (root/'demo-preview.json').write_text(json.dumps(info))
             with patch.object(p,'root',root),patch.object(p,'api',return_value={'sha':sha}) as api:
                 self.assertEqual(await p.preview(AsyncMock(),dict(id='example.app')),info)
-                api.assert_called_once_with('demo','/commits/main')
+                self.assertEqual(api.call_count,2)
+                api.assert_called_with('demo','/commits/main')
+
+    async def test_touch_lifecycle_and_bounded_frames(self):
+        from fast_preview import Stream
+        from unittest.mock import Mock
+        channel=Mock()
+        channel.unary_unary.return_value=AsyncMock()
+        channel.close=AsyncMock()
+        pb=Mock()
+        stream=Stream(channel,pb,None,'test')
+        await stream.pointer(['move',12,10])
+        stream.touch.assert_not_awaited()
+        await stream.pointer(['down',100,200])
+        await stream.pointer(['move',101,201])
+        with self.assertRaises(ValueError):
+            await stream.pointer(['up',540,201])
+        await stream.close()
+        self.assertEqual(stream.touch.await_count,3)
+        pb.Touch.assert_called_with(x=101,y=201,pressure=0,identifier=1)
+        for _ in range(3):
+            await stream.credits.acquire()
+            stream.pending+=1
+        self.assertTrue(stream.credits.locked())
+        for _ in range(6):
+            stream.ack()
+        self.assertEqual(stream.pending,0)
+        for _ in range(3):
+            await stream.credits.acquire()
+        self.assertTrue(stream.credits.locked())
+
+    async def test_main_moves_during_build(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/'config.json').write_text('{"demo":{"id":"example.app","name":"Demo"}}')
+            commits=[{'sha':letter*40} for letter in 'abb']
+            with patch.object(p,'root',root),patch.object(p,'api',side_effect=commits),patch.object(p,'build_for_commit',side_effect=['first','second']) as build:
+                self.assertEqual(await p.preview(AsyncMock(),p.entries()[0]),'second')
+                self.assertEqual(build.await_args.args[-1],'b'*40)
+
+    async def test_live_always_uses_preview_even_for_old_buttons(self):
+        app=web.Application()
+        app.router.add_get('/preview',p.live)
+        entry=dict(id='example.app',name='Demo')
+        with patch.dict(p.os.environ,PREVIEW_TOKEN='test'),patch.object(p,'entries',return_value=[entry]),patch.object(p,'preview',side_effect=RuntimeError('test failed')) as build,patch.object(p,'launch') as launch:
+            async with TestClient(TestServer(app)) as client:
+                for prefix in ('v2:main:','v2:','main:',''):
+                    async with client.ws_connect('/preview',headers={'X-Preview':'test'}) as ws:
+                        self.assertEqual(await ws.receive_json(),{'apps':[entry]})
+                        await ws.send_str(prefix+entry['id'])
+                        self.assertIn('state',await ws.receive_json())
+                        self.assertIn('error',await ws.receive_json())
+            self.assertEqual(build.await_count,4)
+            launch.assert_not_called()
+
+    def test_release_and_downgrade_blocked(self):
+        with patch.object(p,'run',return_value=b'package:example.app.preview versionCode:5') as run:
+            with self.assertRaises(ValueError):p.launch(dict(id='example.app',version=6))
+            run.assert_not_called()
+            with self.assertRaises(ValueError):p.launch(dict(id='example.app.preview',version=4))
+            self.assertEqual(run.call_count,1)
