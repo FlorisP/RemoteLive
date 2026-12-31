@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestUpdates(t *testing.T) {
@@ -56,5 +57,36 @@ func TestAppsRequireNewClient(t *testing.T) {
 		if w.Code != 200 || strings.Contains(w.Body.String(), "private.apk") || strings.Contains(w.Body.String(), "test.app") != (client == "2") {
 			t.Fatal(client, w.Body.String())
 		}
+	}
+}
+
+func TestReleaseTriggers(t *testing.T) {
+	count := 0
+	gate := make(chan struct{})
+	c := releaseChecks{scan: func() { count++; <-gate }}
+	for _, test := range []struct{ path, version string }{{"/updates", ""}, {"/updates", "1"}, {"/updates/abc", "2"}} {
+		req := httptest.NewRequest("GET", test.path, nil)
+		req.Header.Set("X-RemoteLive-App", test.version)
+		c.onRequest(req)
+		if c.running != nil {
+			t.Fatal("unwanted check")
+		}
+	}
+	done := c.start()
+	if done == nil || c.start() != done {
+		t.Fatal("duplicate startup check")
+	}
+	close(gate)
+	<-done
+	req := httptest.NewRequest("GET", "/updates", nil)
+	req.Header.Set("X-RemoteLive-App", "2")
+	c.onRequest(req)
+	if count != 1 {
+		t.Fatal("cache ignored")
+	}
+	c.next = time.Now().Add(-time.Second)
+	c.onRequest(req)
+	if count != 2 {
+		t.Fatal("phone request did not refresh")
 	}
 }

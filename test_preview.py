@@ -119,3 +119,14 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
             run.assert_not_called()
             with self.assertRaises(ValueError):p.launch(dict(id='example.app.preview',version=4))
             self.assertEqual(run.call_count,1)
+
+    def test_background_tools_do_not_open_a_console(self):
+        import github_apps as github
+        with patch.object(github.sp,'check_output',side_effect=[b'password=example\n',b'{}']) as call:
+            github.api('Example','/releases/latest')
+            self.assertEqual([c.args[0][0] for c in call.call_args_list],['git','curl.exe'])
+            for c in call.call_args_list:
+                self.assertEqual(c.kwargs['creationflags'],github.sp.CREATE_NO_WINDOW)
+        with patch.object(github.sp,'run') as command:
+            github.execute(['java.exe','-version'],check=True)
+            self.assertEqual(command.call_args.kwargs['creationflags'],github.sp.CREATE_NO_WINDOW)

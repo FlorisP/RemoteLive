@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,6 +22,64 @@ type buildInfo struct {
 type localBuild struct {
 	buildInfo
 	Path string `json:"path"`
+}
+
+// Merge overlapping phone checks. A slow download must not block the cached catalog.
+type releaseChecks struct {
+	mu      sync.Mutex
+	running chan struct{}
+	next    time.Time
+	scan    func()
+}
+
+func (c *releaseChecks) start() <-chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running != nil {
+		return c.running
+	}
+	if time.Now().Before(c.next) {
+		return nil
+	}
+	done := make(chan struct{})
+	c.running = done
+	go func() {
+		c.scan()
+		c.mu.Lock()
+		c.next = time.Now().Add(5 * time.Minute)
+		c.running = nil
+		close(done)
+		c.mu.Unlock()
+	}()
+	return done
+}
+
+func scanReleases(dir string) {
+	apps := filepath.Join(dir, "apps")
+	if _, err := os.Stat(filepath.Join(apps, "config.json")); err != nil {
+		return
+	}
+	cmd := exec.Command(filepath.Join(dir, "env", "Scripts", "pythonw.exe"), "-I", "github_apps.py")
+	if out, err := os.OpenFile(filepath.Join(apps, "private.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); err == nil {
+		defer out.Close()
+		cmd.Stdout, cmd.Stderr = out, out
+	}
+	if err := cmd.Run(); err != nil {
+		log.Printf("Release check: %v", err)
+	}
+}
+
+func (c *releaseChecks) onRequest(r *http.Request) {
+	if r.URL.Path != "/updates" || r.Header.Get("X-RemoteLive-App") != "2" {
+		return
+	}
+	if done := c.start(); done != nil {
+		select {
+		case <-done:
+		case <-r.Context().Done():
+		case <-time.After(10 * time.Second):
+		}
+	}
 }
 
 func watchBuilds(dir string) {

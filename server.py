@@ -1,5 +1,5 @@
 """Single-player, RemoteLive Play Mode session."""
-import asyncio, re, secrets, struct, sys, time
+import asyncio, re, secrets, struct, sys, time, subprocess
 from fractions import Fraction
 from pathlib import Path
 import av
@@ -307,7 +307,8 @@ async def keep_tunnel():
     domain = re.compile(rb'https://[a-z0-9-]+(?:\.a)?\.free\.pinggy\.(?:link|net|online|io)')
     key = CACHE/'phone-key'
     if not key.exists():
-        gen = await asyncio.create_subprocess_exec('ssh-keygen.exe','-q','-t','ed25519','-N','','-C','BobLive','-f',str(key))
+        gen = await asyncio.create_subprocess_exec('ssh-keygen.exe','-q','-t','ed25519','-N','','-C','BobLive','-f',str(key),
+            creationflags=subprocess.CREATE_NO_WINDOW)
         if await gen.wait():
             raise RuntimeError('Could not prepare tunnel key')
     while True:
@@ -318,7 +319,8 @@ async def keep_tunnel():
                 '-o', 'StrictHostKeyChecking=accept-new', '-o', 'UserKnownHostsFile=Library/BobLive/hosts',
                 '-o', 'ServerAliveInterval=20', '-o', 'ExitOnForwardFailure=yes',
                 '-R', '0:127.0.0.1:18764', 'anonymous@free.pinggy.io',
-                stderr=asyncio.subprocess.STDOUT, stdout=asyncio.subprocess.PIPE)
+                stderr=asyncio.subprocess.STDOUT, stdout=asyncio.subprocess.PIPE,
+                creationflags=subprocess.CREATE_NO_WINDOW)
             while True:
                 line = await asyncio.wait_for(tunnel.stdout.readline(), 45 if not origin else None)
                 if not line:

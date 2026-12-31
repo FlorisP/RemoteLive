@@ -4,7 +4,7 @@ from datetime import datetime
 import hashlib, json, os, re, subprocess as sp, time
 from pathlib import Path
 from aiohttp import web, WSMsgType
-from github_apps import root, sync, api, prepare_preview
+from github_apps import root, api, prepare_preview
 from updates import SDK
 from pool import available_ram
 from fast_preview import connection
@@ -34,7 +34,7 @@ def ours():
 def ready():
     if not ours():
         if available_ram()<6*1024**3: raise RuntimeError('Onvoldoende vrij geheugen')
-        if device in sp.check_output([adb,'devices']).decode(): raise RuntimeError('Emulatorpoort bezet')
+        if device in sp.check_output([adb,'devices'],creationflags=sp.CREATE_NO_WINDOW).decode(): raise RuntimeError('Emulatorpoort bezet')
         sp.Popen([SDK/'emulator/emulator.exe','-avd',avd,'-no-window','-no-snapshot','-gpu','swiftshader_indirect',
                   '-no-boot-anim','-port','5580','-grpc','8556','-grpc-use-token','-no-metrics','-camera-back','none','-camera-front','none'],
                  creationflags=sp.CREATE_NO_WINDOW,stdout=sp.DEVNULL,stderr=sp.DEVNULL,stdin=sp.DEVNULL)
@@ -275,12 +275,8 @@ async def live(request):
 
 async def background(app):
     async def work():
-        refresh=0
         while True:
             try:
-                if time.monotonic()>refresh:
-                    refresh=time.monotonic()+300
-                    await aio.to_thread(sync)
                 if not busy.locked() and (time.monotonic()-last>900 or available_ram()<4*1024**3):
                     if await aio.to_thread(ours) and not busy.locked():await aio.to_thread(run,'emu','kill')
             except Exception as e:print('App scan',type(e).__name__,flush=True)

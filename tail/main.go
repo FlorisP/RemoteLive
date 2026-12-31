@@ -54,6 +54,8 @@ func main() {
 	}
 	updatesDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "RemoteLive")
 	go watchBuilds(updatesDir)
+	releases := releaseChecks{scan: func() { scanReleases(updatesDir) }}
+	releases.start()
 	handler := func(public string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != "GET" || !strings.EqualFold(r.Host, strings.Split(public, "://")[1]) {
@@ -66,6 +68,7 @@ func main() {
 				return
 			}
 			if r.URL.Path == "/updates" || strings.HasPrefix(r.URL.Path, "/updates/") {
+				releases.onRequest(r)
 				serveUpdates(w, r, updatesDir)
 				return
 			}
