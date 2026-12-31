@@ -225,7 +225,7 @@ class _RemoteState extends State<Remote> {
                       ),
                     ),
                     icon: const Icon(Icons.system_update_alt),
-                    label: const Text('Spelupdates'),
+                    label: const Text('Updates'),
                   ),
                 ],
               ),

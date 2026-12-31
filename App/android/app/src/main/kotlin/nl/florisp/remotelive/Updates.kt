@@ -19,9 +19,22 @@ internal val downloads = Executors.newSingleThreadExecutor()
 private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 @Suppress("DEPRECATION")
 private fun PackageInfo.code() = if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
+// Bind each approved app ID to its release certificate without publishing the private catalog.
+private val appPins = setOf(
+    "e3e60e04de5930fa74a5cf45a4e942a865d20d3f9294140b0dbe7f88a2a5c457",
+    "67f5ba1a2331e9946ac092e5163de9911057611488e75786a1812152a53d2fa3",
+    "b8306d59f568865dc8a0e7336aeb3a3860d8fc4b9fb8eacc3da1359cc27a8ed7",
+    "2f363549f47bb77d79b73b9bd3384bac69b563ceb55d91413b72f1bfbcb84873",
+    "49cff87c59e248e88ea09bafc6ddc4578da8cf90de8be437dac7649b146ba8d0",
+    "0bc26a31dfd6fa508a2bd9fcdeb67888fe30959227998a947cfc8287864edbd7",
+    "85129c9f82381e0ce072f22ca8e0735c5c212ec761efd00f91747acb3126ffc3",
+)
 @Suppress("DEPRECATION")
 private fun PackageInfo.trusted() = signatures?.singleOrNull()?.let {
-    MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).hex() == signer
+    val sha = MessageDigest.getInstance("SHA-256")
+    val cert = sha.digest(it.toByteArray()).hex()
+    if (packageName.startsWith("com.floris.")) cert == signer
+    else sha.digest("$packageName:$cert".toByteArray()).hex() in appPins
 } == true
 
 data class GameBuild(val id: String, val name: String, val version: Long, val hash: String, val size: Long)
@@ -54,7 +67,7 @@ class Updates(private val ctx: Context) {
         val network = cm.activeNetwork ?: error("Geen netwerk")
         check(cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true)
         val conn = network.openConnection(URL(base + path)) as HttpURLConnection
-        conn.setRequestProperty("X-RemoteLive-App","1")
+        conn.setRequestProperty("X-RemoteLive-App","2")
         conn.instanceFollowRedirects=false
         conn.connectTimeout=6000
         conn.readTimeout=30000
@@ -83,7 +96,7 @@ class Updates(private val ctx: Context) {
             val obj=list.getJSONObject(it)
             GameBuild(obj.getString("id"),obj.getString("name"),obj.getLong("version"),
                 obj.getString("hash"),obj.getLong("size")).also { b ->
-                require(b.id.matches(Regex("com[.]floris[.][a-zA-Z0-9_.]+")) &&
+                require(b.id.matches(Regex("[a-zA-Z][a-zA-Z0-9_]*([.][a-zA-Z][a-zA-Z0-9_]*)+")) &&
                     b.hash.matches(Regex("[a-f0-9]{64}")) && b.size in 1..1_073_741_824L && b.version>0)
             }
         }
@@ -205,13 +218,13 @@ class InstallResult:BroadcastReceiver(){
             confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if(MainActivity.visible){context.startActivity(confirm);return}
             if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(NotificationChannel(
-                "updates","Spelupdates",NotificationManager.IMPORTANCE_DEFAULT))
+                "updates","Updates",NotificationManager.IMPORTANCE_DEFAULT))
             @Suppress("DEPRECATION")
             val note=if(Build.VERSION.SDK_INT>=26) Notification.Builder(context,"updates") else Notification.Builder(context)
             val action=PendingIntent.getActivity(context,intent.getIntExtra("session",0),confirm,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             if(manager.areNotificationsEnabled())manager.notify(id.hashCode(),note
-                .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Spelupdate bevestigen")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Update bevestigen")
                 .setContentText(id).setAutoCancel(true).setContentIntent(action).build())
         }else{
             val ok=status==PackageInstaller.STATUS_SUCCESS

@@ -84,7 +84,7 @@ class _UpdatesPageState extends State<UpdatesPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Spelupdates'),
+      title: const Text('Apps en games bijwerken'),
       actions: [
         IconButton(
           onPressed: refresh,
@@ -137,13 +137,27 @@ class _UpdatesPageState extends State<UpdatesPage> with WidgetsBindingObserver {
                 const ListTile(
                   title: Text('Nog geen gecontroleerde APK’s beschikbaar'),
                 ),
-              for (final game in games) gameTile(game),
+              for (final group in ['Apps', 'Games'])
+                if (games.any((g) => category(g) == group)) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 18, bottom: 6),
+                    child: Text(
+                      group,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  for (final game in games.where((g) => category(g) == group))
+                    gameTile(game),
+                ],
             ],
           ],
         ),
       ),
     ),
   );
+  String category(Map g) =>
+      (g['id'] as String).startsWith('com.floris.') ? 'Games' : 'Apps';
+
   Widget gameTile(Map g) {
     final old = g['old'] as int;
     final can = g['compatible'] == true;

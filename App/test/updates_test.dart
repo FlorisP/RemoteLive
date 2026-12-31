@@ -28,7 +28,7 @@ void main() {
             for (int i = 0; i < 3; i++)
               {
                 'name': 'Game $i',
-                'id': 'app$i',
+                'id': i == 0 ? 'nl.example.app' : 'com.floris.game$i',
                 'old': i,
                 'version': 2,
                 'compatible': true,
@@ -44,6 +44,8 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(updates, null));
     await tester.pumpWidget(const MaterialApp(home: UpdatesPage()));
     await tester.pumpAndSettle();
+    expect(find.text('Apps'), findsOneWidget);
+    expect(find.text('Games'), findsOneWidget);
     expect(find.text('Installeren'), findsOneWidget);
     expect(find.text('Bijwerken'), findsOneWidget);
     await tester.tap(find.text('Alles bijwerken'));
