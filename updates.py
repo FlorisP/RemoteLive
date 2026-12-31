@@ -49,9 +49,25 @@ def builds():
             if files:
                 yield name,'com.floris.partybobs',max(files,key=lambda p:int(p.stem.split('-')[1]))
             continue
+        if not (RUNTIME/'allow-local-tests').is_file():
+            continue
         for cfg in configs.values():
             if Path(cfg['root']) == root and cfg['cert']==SIGNER and re.fullmatch(r'[\w-]+',cfg['repo']):
                 yield name,cfg['id'],folder/(cfg['repo']+'.apk')
+
+
+def permitted(entry):
+    if (RUNTIME/'allow-local-tests').is_file():
+        return True
+    # The Party Bobs publisher records the digest only after verifying the GitHub asset.
+    if entry['id'] != 'com.floris.partybobs':
+        return False
+    log = ROOT/'Party Bobs/Build/ApkAutomation/build.log'
+    if not log.exists():
+        return False
+    tag = Path(entry['path']).stem.removeprefix('PartyBobs-')
+    receipt = f"Ready https://github.com/FlorisP/PartyBobs/releases/tag/android-build-{tag} sha256:{entry['hash']}"
+    return any(line.endswith(receipt) for line in log.read_text(errors='replace').splitlines())
 
 
 def scan():
@@ -75,6 +91,7 @@ def scan():
                                 hash=digest,stamp=stat.st_mtime_ns,path=str(path)))
         except (OSError,sp.SubprocessError,ValueError):
             logging.exception('Skipping %s',name)
+    entries = [b for b in entries if permitted(b)]
     if entries != list(old.values()) or not INDEX.exists():
         tmp=INDEX.with_suffix('.tmp')
         tmp.write_text(json.dumps(entries))

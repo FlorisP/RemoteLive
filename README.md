@@ -39,6 +39,8 @@ De actieve sessie streeft naar 60 FPS. Zonder speler gaat Unity naar 1 FPS en st
 
 ## Spelupdates voor eigen apparaten
 
+Standaard vereist de scanner een publicatiebewijs met bijbehorende SHA-256 uit de Party Bobs-releasetaak. Voor alle gecontroleerde lokale testbuilds is expliciete toestemming van de pc-eigenaar nodig. Het lokale bestand `%LOCALAPPDATA%/RemoteLive/allow-local-tests` schakelt die optie in. Verwijder het om na de volgende controle terug te gaan naar uitsluitend gepubliceerde builds.
+
 De Windows-gateway voert updates.py bij het starten en daarna met tussenpozen van 30 seconden uit via de bestaande RemoteLive-Pythonomgeving. De lijst komt uit catalog.json, de lokale UnityAutoAndroid-registraties en de afzonderlijke Party Bobs-buildmap. Gebruik Python 3.12, de Android Studio-JBR en Android SDK Build Tools 35.0.0. Bij gewijzigde APK’s controleert de pc met apksigner en aapt de vaste testondertekening, pakketnaam en versiecode. De index in de runtime-map is privé. Zie updates.log bij fouten.
 
 Dezelfde Tailscale-eigenaarscontrole geldt voor de lijst en APK-downloads. Alleen de geverifieerde bestanden in de index kunnen via hun hash worden opgevraagd. De app controleert grootte, SHA-256, certificaat, pakketnaam en versie opnieuw voor de installatie. Maak de spellen zelf nooit openbaar in deze repository. De publieke certificaatvingerafdruk is geen sleutel.
