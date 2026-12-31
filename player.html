@@ -29,7 +29,7 @@ button{color:#101838;background:#4bedbf;border:0;border-radius:20px;box-shadow:0
 <p>Speel rechtstreeks vanuit Unity.</p><button id="start">Start fullscreen</button></section>
 <div id="info" hidden></div><button id="expand" hidden aria-label="Volledig scherm">⛶</button>
 <button id="sound" hidden aria-label="Geluid aanzetten" aria-pressed="false">🔇</button>
-<button id="home" hidden aria-label="Alle games">‹ Games</button>
+<button id="home" hidden aria-label="QUIT – spel verlaten en terug naar RemoteLive">QUIT</button>
 </main>
 <script>
 const $=s=>document.querySelector(s), stage=$('main'), video=$('video'), canvas=$('canvas'), ctx=canvas.getContext('2d')
@@ -44,7 +44,7 @@ let ws,pc,dc,decoder,seq=0,direct=false,last=0,shown=0,frameId=0,wake,playing=fa
 let jpeg=location.search.includes('jpeg'), route=location.hash?'Via tunnel':'Tailscale'
 const sound=$('#sound')
 let audio, audioNext=0, soundWanted=true
-try{soundWanted=localStorage.remoteLiveSound!=='off'}catch{}
+if(location.hash)try{soundWanted=localStorage.remoteLiveSound!=='off'}catch{}
 function soundState(){
   const on=soundWanted&&audio?.state==='running'&&!document.hidden
   sound.textContent=on?'🔊':'🔇'
@@ -126,6 +126,7 @@ $('#start').onclick=()=>{fullscreen();if(!playing){playing=true;document.onfulls
 if(!key){status('Open je persoonlijke link, inclusief het gedeelte na #.');$('#start').hidden=true}
 else if(autoPlay){
   playing=true;document.onfullscreenchange();connect()
+  if(!location.hash)unlockSound()
 }
 function send(data){if(ws?.readyState===1)ws.send(data)}
 function show(mode){
@@ -133,7 +134,7 @@ function show(mode){
     waiting=false;direct=mode;shown=performance.now()
     $('section').hidden=true;canvas.hidden=mode;video.hidden=!mode
     $('#info').hidden=false;$('#info').textContent=mode?'Direct · WebRTC':route
-    sound.hidden=false; soundState()
+    sound.hidden=!location.hash; soundState()
     send(mode?'direct':'relay')
   }
   last=performance.now()
@@ -281,6 +282,7 @@ document.onvisibilitychange=()=>{
     if(autoPlay){pc?.close();ws?.close()}
   }else if(playing){
     keepAwake();soundState()
+    if(!location.hash)unlockSound()
     if(autoPlay && (!ws||ws.readyState===WebSocket.CLOSED))connect()
   }
 }

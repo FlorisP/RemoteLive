@@ -15,17 +15,9 @@ async def check_audio(page, game):
             return start.apply(this,args)
         }
     }""")
-    button = page.locator('#sound')
-    if await button.get_attribute('aria-pressed') != 'true':
-        await button.tap()
+    assert await page.locator('#sound').is_hidden()
+    assert await page.locator('#home').inner_text() == 'QUIT'
     await page.wait_for_function('soundStats.blocks >= 3', timeout=10000)
-    await button.tap()
-    await page.wait_for_selector('#sound[aria-pressed=false]', timeout=3000)
-    count = await page.evaluate('soundStats.blocks')
-    await page.wait_for_timeout(350)
-    assert await page.evaluate('soundStats.blocks') == count, game+' did not mute'
-    await button.tap()
-    await page.wait_for_function('n => soundStats.blocks > n', arg=count, timeout=10000)
     print(game, 'audio', await page.evaluate('soundStats'), flush=True)
 
 
@@ -35,6 +27,7 @@ async def main():
         browser=await pw.chromium.launch(channel='chrome',headless=True)
         page=await browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True)
         page.on('pageerror',lambda e: print('Page error',e))
+        await page.add_init_script("localStorage.remoteLiveSound='off'")
         await page.goto(sys.argv[1])
         await page.wait_for_selector('.state[data-state]')
         await page.screenshot(path=out/'home.png')
@@ -58,6 +51,7 @@ async def main():
             print(game,await page.evaluate('[frameId,canvas.width,canvas.height]'),flush=True)
             await menu.wait_for_selector(f'a[href="/{game}"] .state[data-state="playing"]',timeout=12000)
             await page.screenshot(path=out/(game+'.png'))
+            await check_audio(page,game)
             if game=='party':
                 await page.touchscreen.tap(96,525)
                 await page.wait_for_timeout(900)
@@ -130,7 +124,6 @@ async def main():
                         colors.add((pixels[i]>>4)*256+(pixels[i+1]>>4)*16+(pixels[i+2]>>4))
                     return colors.size>8
                 }'''), game+' has no recognizable frame'
-            await check_audio(page,game)
             await page.wait_for_timeout(5500)
             await page.locator('#home').tap()
             await page.wait_for_url(sys.argv[1]+'/')
