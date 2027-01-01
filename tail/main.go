@@ -275,7 +275,7 @@ func sessionStatus(path string) (string, int64) {
 	}
 	state := string(data)
 	switch state {
-	case "playing", "ready":
+	case "playing", "ready", "pending", "updating":
 		if info, err := f.Stat(); err == nil {
 			return state, info.ModTime().UnixMilli()
 		}

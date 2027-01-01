@@ -25,7 +25,7 @@ h2{flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px;font-weight:650;marg
 .state{margin-top:3px;font-size:14px;font-weight:500;color:#bcc5df;display:flex;align-items:center;gap:7px}
 .state:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 [data-state=ready]{color:#70f6cc}
-[data-state=starting],[data-state=waiting],[data-state=stopping]{color:#ffcb6b}
+[data-state=updating],[data-state=pending],[data-state=starting],[data-state=waiting],[data-state=stopping]{color:#ffcb6b}
 [data-state=playing]{color:#96bfff}
 [data-state=failed],[data-state=offline]{color:#ffa0a6}
 nav a:after{content:'';border-block:7px solid transparent;border-left:11px solid #70f6cc}
@@ -154,6 +154,7 @@ p{text-align:center;font-size:13px;color:#a8afca;margin:24px 0 0}
 </main>
 <script>
 const labels={cold:'Starten',starting:'Bezig met starten',ready:'Direct spelen',playing:'In gebruik',
+  pending:'In gebruik · update beschikbaar',updating:'Nieuwe versie voorbereiden…',
   waiting:'Wacht op vrije plek',stopping:'Afsluiten…',failed:'Opnieuw proberen',offline:'Niet beschikbaar'}
 const grid=document.querySelector('nav')
 const cards=[...grid.querySelectorAll('a')]
@@ -164,7 +165,7 @@ function orderGames(states,recent){
   let changed=false
   const ranked=cards.map(card=>{
     const id=card.pathname.slice(1)
-    const live=['playing','ready'].includes(states[id])
+    const live=['playing','ready','pending','updating'].includes(states[id])
     const stamp=recent[id]||0
     if(live && stamp>(played[id]||0)){
       played[id]=stamp

@@ -27,33 +27,84 @@ last_seen = 0
 pool = Pool(Path(os.environ['LOCALAPPDATA'])/'RemoteLive',session_caches(host.GAMES))
 ID = ('ai:' if host.AI else '') + host.ID
 closing = False
+watch = auto and '--private' in sys.argv and not host.AI
+revision = candidate = None
+dirty = restarting = False
+grace_until = 0
 
 
-async def launch():
+def refresh_idle():
+    global restarting, game
+    if (dirty and game and not viewer and not closing and time.monotonic() >= grace_until
+            and pool.begin_update(ID)):
+        # Detach the old stream before another viewer can connect. Keep the slot.
+        restarting = True
+        game = None
+
+
+async def check_changes():
+    global candidate, dirty
+    if not game or revision is None:
+        return
+    stream = game
+    try:
+        current = await asyncio.to_thread(host.snapshot)
+    except (OSError, ValueError):
+        candidate = None
+        return
+    if stream is not game or closing:
+        return
+    # Require two identical observations so a burst of saves causes one restart.
+    if current != revision and current != candidate:
+        candidate = current
+        return
+    candidate = None if current == revision else current
+    if dirty != (current != revision):
+        dirty = current != revision
+        if viewer:
+            pool.change(ID,'pending' if dirty else 'playing')
+    refresh_idle()
+
+
+async def launch(warm=False):
+    global revision, candidate, dirty, restarting
     result = 'cold'
     try:
         notified = False
-        while viewer and not closing:
+        while (viewer or warm) and not closing:
             pool.caches.update(session_caches(host.read_games()))
             if pool.reserve(ID):
                 break
+            if not viewer:
+                return
             if not notified:
                 await viewer.ws.send_json({'queued':True})
                 notified = True
             await asyncio.sleep(.5)
-        if not viewer or closing:
+        if (not viewer and not warm) or closing:
             return
         if notified:
             await viewer.ws.send_json({'launching':True})
-        code = await host.run()
-        if code:
-            raise RuntimeError(f'Unity exited with code {code}')
+        while not closing:
+            if watch:
+                revision = await asyncio.to_thread(host.snapshot)
+            candidate = None
+            dirty = False
+            code = await host.run()
+            if code:
+                raise RuntimeError(f'Unity exited with code {code}')
+            if not restarting or closing:
+                break
+            (CACHE/'idle').unlink(missing_ok=True)
+            restarting = False
     except Exception as exc:
         result = 'failed'
         print('Play Mode failed:', exc, flush=True)
         if viewer and not viewer.ws.closed:
             await viewer.ws.send_json({'failed': True})
     finally:
+        revision = candidate = None
+        dirty = restarting = False
         pool.change(ID,result)
 
 
@@ -61,7 +112,7 @@ def start_play():
     global play_task, last_seen
     last_seen = time.monotonic()
     if game:
-        pool.change(ID,'playing')
+        pool.change(ID,'pending' if dirty else 'playing')
     if not game and (not play_task or play_task.done()):
         play_task = asyncio.create_task(launch())
 
@@ -197,7 +248,7 @@ async def editor(reader, writer):
             if secrets.compare_digest(await asyncio.wait_for(reader.readexactly(64), 3), KEY.encode()):
                 await audio(reader)
             return
-        if not secrets.compare_digest(first + await asyncio.wait_for(reader.readexactly(63), 3), KEY.encode()) or game:
+        if not secrets.compare_digest(first + await asyncio.wait_for(reader.readexactly(63), 3), KEY.encode()) or game or restarting:
             return
         game = writer
         if auto:
@@ -230,7 +281,8 @@ async def editor(reader, writer):
 
 
 async def socket(request):
-    global viewer, last_seen
+    global viewer, last_seen, grace_until
+    quit_game = False
     if closing or request.headers.get('Origin') != origin:
         raise web.HTTPForbidden()
     ws = web.WebSocketResponse(heartbeat=20, max_msg_size=65536, compress=False)
@@ -246,11 +298,15 @@ async def socket(request):
         if auto:
             start_play()
         signal(5)
-        await ws.send_json({'ready': True, 'waiting': not game, 'launching': auto and not game})
+        await ws.send_json({'ready': True, 'waiting': not game, 'launching': auto and not game,
+                            'updating': watch and pool.state(ID) == 'updating'})
         async for message in ws:
             if message.type != WSMsgType.TEXT:
                 break
             data = message.data
+            if data == 'quit':
+                quit_game = True
+                break
             if data in ('audio:on', 'audio:off'):
                 p.audio = data == 'audio:on'
             elif data == 'ack':
@@ -274,7 +330,7 @@ async def socket(request):
         pass
     finally:
         if viewer and viewer.ws is ws:
-            if p.pc.connectionState == 'connected':
+            if not quit_game and p.pc.connectionState == 'connected':
                 p.direct = True
                 await p.closed.wait()
             viewer = None
@@ -282,6 +338,8 @@ async def socket(request):
                 last_seen = time.monotonic()
                 if game:
                     pool.change(ID,'ready')
+                    grace_until = 0 if quit_game else last_seen + 8
+                    refresh_idle()
             print('Player disconnected',flush=True)
             signal(0)
             if p.answer:
@@ -342,7 +400,7 @@ async def keep_tunnel():
 
 
 async def main():
-    global origin, last_seen, closing
+    global origin, last_seen, closing, play_task
     private = '--private' in sys.argv
     local = host.AI or private or '--local' in sys.argv
     app = web.Application()
@@ -369,6 +427,15 @@ async def main():
     task = None if local else asyncio.create_task(keep_tunnel())
     try:
         until = float('inf') if private else time.monotonic() + 4*3600
+        next_check = 0
+        # Restore only explicitly marked idle games after gateway maintenance.
+        resume = CACHE/'resume-once'
+        if watch and resume.exists():
+            age = time.time() - resume.stat().st_mtime
+            resume.unlink()
+            if 0 <= age < 120:
+                last_seen = time.monotonic()
+                play_task = asyncio.create_task(launch(warm=True))
         if host.AI:last_seen=time.monotonic()
         while time.monotonic() < until and not stop.exists():
             if auto and viewer:
@@ -378,13 +445,16 @@ async def main():
                 if time.monotonic()-last_seen > (8 if play_task else 90):break
             elif auto and game:
                 pool.expire(ID, time.monotonic() - last_seen)
+            if watch and game and time.monotonic() >= next_check:
+                await check_changes()
+                next_check = time.monotonic() + 4
             await asyncio.sleep(1)
     finally:
+        closing = True
         if task:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
         if host.AI:
-            closing=True
             if play_task and not play_task.done():
                 (CACHE/'idle').touch()
                 if pool.state(ID) in ('starting','playing','ready'):pool.change(ID,'stopping')

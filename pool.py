@@ -7,7 +7,7 @@ import time
 LIMIT = 4
 IDLE_SECONDS = 24 * 60 * 60
 MIN_AVAILABLE = 4 * 1024**3
-OCCUPIED = {'starting','playing','ready','stopping'}
+OCCUPIED = {'starting','playing','pending','updating','ready','stopping'}
 
 
 class MemoryStatus(ctypes.Structure):
@@ -60,9 +60,21 @@ class Pool:
 
     def change(self, name, state):
         with self.locked():
-            if state in ('playing','ready') and self.state(name)=='stopping':
+            if state in ('playing','pending','ready') and self.state(name)=='stopping':
                 return False
             self.write(name,state)
+            return True
+
+    def begin_update(self, name):
+        with self.locked():
+            idle = self.caches[name]/'idle'
+            if self.state(name) != 'ready' or idle.exists():
+                return False
+            available = available_ram()
+            if available is not None and available < MIN_AVAILABLE:
+                return False
+            self.write(name, 'updating')
+            idle.touch()
             return True
 
     def stop(self, name):

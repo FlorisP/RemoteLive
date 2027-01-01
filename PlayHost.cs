@@ -51,7 +51,8 @@ public static class BobLivePlayHost
             return;
         }
         if (EditorApplication.isPaused) EditorApplication.isPaused = false;
-        bool active = File.Exists("../BobLive/state.txt") && File.ReadAllText("../BobLive/state.txt") == "playing";
+        string state = File.Exists("../BobLive/state.txt") ? File.ReadAllText("../BobLive/state.txt") : "";
+        bool active = state == "playing" || state == "pending";
         RemoteLiveAudio.SetActive(active, Local);
         int target = active ? 60 : 1;
         if (Application.targetFrameRate != target)

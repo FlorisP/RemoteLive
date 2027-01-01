@@ -36,7 +36,7 @@ const $=s=>document.querySelector(s), stage=$('main'), video=$('video'), canvas=
 const key=location.hash.slice(1), fingers=new Map()
 if(!location.hash){
   $('#home').hidden=false
-  $('#home').onclick=()=>location.assign('/')
+  $('#home').onclick=()=>{send('quit');location.assign('/')}
 }
 const autoPlay=location.search.includes('auto')
 let restarting=false
@@ -205,6 +205,7 @@ function connect(){
       }
       if(data.queued)status('Wachten op een vrije plek in RemoteLive…')
       if(data.launching)status('Unity start het spel op je pc…')
+      if(data.updating)status('Nieuwe versie voorbereiden…')
       if(data.failed)status('Unity kon het spel niet starten. Controleer het play.log op de pc.')
       if(data.ready){
         if(!data.waiting)status('Spelbeeld laden… Dit kan even duren.')

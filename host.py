@@ -23,6 +23,29 @@ CACHE = BASE_CACHE/'BobLive'
 IGNORE = {'.git', '.android', '.agents', '.BobLive', '.RemoteLive', 'HubForceResolve.cs', 'HubForceResolve.cs.meta'}
 
 
+def snapshot():
+    # Match the mirror's size/time check, including linked shared Unity scripts.
+    def scan(folder):
+        items = []
+        with os.scandir(folder) as entries:
+            for e in entries:
+                if e.name in IGNORE or e.name.startswith('.') or e.name.endswith(('~', '.tmp')):
+                    continue
+                if e.is_dir():
+                    items.append((e.name, scan(e.path)))
+                else:
+                    info = e.stat()
+                    items.append((e.name, info.st_size, info.st_mtime_ns))
+        return hash(tuple(sorted(items)))
+
+    scripts = [BASE/'PlayHost.cs', BASE/'RemoteLiveAudio.cs']
+    if GAME.get('adapter') == 'touch':
+        scripts.append(BASE/'TouchStream.cs')
+    scripts.extend(sorted(((ROOT/start_scene(ROOT)).parent/'.RemoteLive').glob('*.cs')))
+    return (scan(ROOT/'Assets'), scan(ROOT/'Packages'), scan(ROOT/'ProjectSettings'),
+            tuple((p, p.stat().st_mtime_ns) for p in scripts))
+
+
 def remove(entry):
     if entry.is_dir():
         shutil.rmtree(entry.path)

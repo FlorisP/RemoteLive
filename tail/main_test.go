@@ -137,7 +137,7 @@ func TestSessionRecency(t *testing.T) {
 	if state, stamp := sessionStatus(path); state != "offline" || stamp != 0 {
 		t.Fatal(state, stamp)
 	}
-	for _, state := range []string{"playing", "ready", "starting", "cold", "waiting", "stopping", "failed"} {
+	for _, state := range []string{"playing", "ready", "pending", "updating", "starting", "cold", "waiting", "stopping", "failed"} {
 		if err := os.WriteFile(path, []byte(state), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -146,7 +146,7 @@ func TestSessionRecency(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := int64(0)
-		if state == "playing" || state == "ready" {
+		if state == "playing" || state == "ready" || state == "pending" || state == "updating" {
 			want = when.UnixMilli()
 		}
 		if got, stamp := sessionStatus(path); got != state || stamp != want {

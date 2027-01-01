@@ -33,6 +33,8 @@ De Windows-taak `RemoteLive` start bij aanmelding. De Python-supervisor start de
 
 De startpagina ververst de status elke twee seconden. **Starten** opent een nieuwe testkopie. **Bezig met starten** betekent dat de plek al gereserveerd is. **Direct spelen** hergebruikt de draaiende kopie. **In gebruik** geeft aan dat er een speler verbonden is. Bij een verborgen tabblad verbreekt de automatische speler de verbinding en bij terugkeer verbindt hij opnieuw.
 
+Alleen draaiende privéspellen controleren elke vier seconden de opgeslagen Unity-bestanden op de pc. Na twee gelijke metingen van een wijziging herstart een vrije kopie vanzelf. Tijdens het spelen ziet een tweede scherm **In gebruik · update beschikbaar**. Na **QUIT** begint de herstart meteen bij een bevestigde wijziging. Na een verbroken verbinding krijgt de speler acht seconden om terug te komen. Tijdens **Nieuwe versie voorbereiden…** kun je al tikken en wachten op de nieuwe sessie. Daarna verschijnt **Direct spelen**. Gesloten spellen laden de nieuwste bestanden bij de volgende start. AI-sessies blijven afzonderlijk.
+
 Maximaal vier RemoteLive-editors tellen mee, inclusief opstarten en afsluiten. De gewone editor valt erbuiten. Bij een vijfde spel stopt de langst inactieve sessie via haar eigen idle-signaal. De plek komt pas vrij na het afsluiten van het proces. Als alle vier bezet zijn, wacht het nieuwe spel zonder een speler te onderbreken. Een afgesloten sessie begint de volgende keer opnieuw.
 
 De actieve sessie streeft naar 60 FPS. Zonder speler gaat Unity naar 1 FPS en stopt de stream. Na 24 uur zonder speler sluit de kopie. Elke drie seconden controleert de server het beschikbare fysieke geheugen van Windows. Onder 4 GB (4.096 MiB) sluit eerst de langst inactieve testkopie. De server wacht tot die is afgesloten en meet opnieuw voordat hij eventueel een volgende sluit. Actieve spelers, opstartende kopieën en de gewone editor blijven ongemoeid. Controleer de meting in het projectlog via `RemoteLive target`. De server beheert `Library/BobLive/state.txt` zelf.
@@ -98,7 +100,7 @@ De standaardroute bestaat uit kleine letters en cijfers uit de mapnaam. Voor een
 
 Alle velden zijn optioneel. Gebruik `project` als adapter voor een eigen invoerstream. De standaard is `touch`. De kopienaam eindigt op `LivePlayer` en is standaard de route gevolgd door `LivePlayer`. Vaste poorten (18769–19999) krijgen bij het starten voorrang. Laat standaardwaarden weg. Zonder `port` kiest RemoteLive de eerste vrije poort in de lijst. De toewijzing kan bij een volgende taakstart veranderen als er projecten bijkomen of verdwijnen. Een nieuw spel wordt automatisch opgepikt. Wijzigingen en verwijderingen gelden bij de volgende taakstart.
 
-Voor alle spellen leest RemoteLive bij iedere nieuwe Unity-start de eerste ingeschakelde scène uit `ProjectSettings/EditorBuildSettings.asset`. Gebruik bij een gewijzigde startscène het idle-signaal van de vrije testkopie zoals hierboven. Een actief spel blijft doorlopen. De actuele lijst staat buiten Git in `%LOCALAPPDATA%\RemoteLive\catalog.json`. De taak genereert dit bestand zelf. Bewerk alleen de projectbestanden.
+Voor alle spellen leest RemoteLive bij iedere nieuwe Unity-start de eerste ingeschakelde scène uit `ProjectSettings/EditorBuildSettings.asset`. De actuele lijst staat buiten Git in `%LOCALAPPDATA%\RemoteLive\catalog.json`. De taak genereert dit bestand zelf. Bewerk alleen de projectbestanden.
 
 ## Controle na wijzigingen
 
