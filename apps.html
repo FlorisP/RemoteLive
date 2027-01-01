@@ -34,56 +34,100 @@ canvas{display:block;touch-action:none;width:min(100vw,calc((100dvh - 60px)/2));
 <div hidden><canvas width="540" height="1080"></canvas><footer><button>‹ Terug</button><a href="/apps">Alle apps</a></footer></div>
 <script>
 const $=s=>document.querySelector(s), screenView=$('canvas'), ctx=screenView.getContext('2d')
-const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/preview?status=1')
+const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/preview?status=1'
 const labels={ready:'Klaar op de pc',fetching:'Downloaden en controleren…',checking:'Controleren…',download:'Gebouwd · tik om op te halen',new:'Tik om te bouwen',building:'Testen en compileren…',queued:'In de wachtrij',failed:'Build mislukt · tik om opnieuw te proberen',unknown:'Status onbekend'}
 const rows=new Map()
-let error='',down,seq=0,painted=0,direct=false,move=0
-function fail(text){
-  $('main').hidden=false;$('div').hidden=true;$('section').hidden=true
-  $('#status').textContent=text;$('#retry').hidden=false
+let socket,selected=null,attempts=0,resumedAt=0,timer,hidden=false,notice=''
+let down,seq=0,painted=0,direct=false,move=0
+function overview(text){
+  $('main').hidden=false;$('div').hidden=true;$('section').hidden=false
+  $('#status').textContent=text;$('#retry').hidden=rows.size>0
 }
-ws.onclose=()=>fail(error||'Verbinding verbroken. Open de app opnieuw.')
-ws.onmessage=async e=>{
-  if(typeof e.data==='string'){
-    const msg=JSON.parse(e.data)
-    if('direct' in msg){direct=msg.direct;return}
-    if(msg.error){error=msg.error;fail(error);return}
-    if(msg.status){
-      const row=rows.get(msg.id)
-      if(row){row.dataset.state=msg.status;row.textContent=labels[msg.status]||labels.unknown}
+function connect(){
+  clearTimeout(timer)
+  const ws=socket=new WebSocket(url)
+  const deadline=setTimeout(()=>ws.close(),8000)
+  ws.onclose=()=>{
+    clearTimeout(deadline)
+    if(hidden||ws!==socket)return
+    cancelAnimationFrame(move)
+    move=0;direct=false;down=null
+    for(const row of rows.values()){row.dataset.state='unknown';row.textContent='Opnieuw verbinden…'}
+    if(selected&&(!resumedAt||Date.now()-resumedAt>15000)){
+      resumedAt=Date.now()
+      $('main').hidden=false;$('div').hidden=true;$('#retry').hidden=false
+      $('#status').textContent='Opnieuw verbinden met '+selected.name+'…'
+    }else{
+      selected=null
+      overview(notice||'Opnieuw verbinden met de pc…')
+    }
+    timer=setTimeout(connect,selected?1200:Math.min(15000,1000*2**Math.min(4,attempts++)))
+  }
+  ws.onmessage=async e=>{
+    if(ws!==socket||hidden)return
+    if(typeof e.data==='string'){
+      const msg=JSON.parse(e.data)
+      if('direct' in msg){direct=msg.direct;return}
+      if(msg.error){notice=msg.error;selected=null;overview(notice);ws.close();return}
+      if(msg.status){
+        const row=rows.get(msg.id)
+        if(row){row.dataset.state=msg.status;row.textContent=labels[msg.status]||labels.unknown}
+        return
+      }
+      if(msg.state){$('#status').textContent=msg.state;return}
+      clearTimeout(deadline)
+      rows.clear()
+      $('section').replaceChildren()
+      const resume=selected&&msg.apps.find(app=>app.id===selected.id)
+      if(!resume){
+        selected=null;attempts=0
+        overview(notice||(msg.apps.length?'':'Nog geen apps beschikbaar.'))
+        $('#retry').hidden=true
+      }
+      for(const app of msg.apps){
+        const btn=document.createElement('button')
+        btn.innerHTML='<b></b><span></span><i>▶</i>'
+        btn.firstChild.textContent=app.name.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()
+        btn.children[1].textContent=app.name
+        const status=document.createElement('small')
+        status.textContent='Controleren…'
+        btn.children[1].append(status)
+        rows.set(app.id,status)
+        btn.onclick=()=>{
+          selected=app;attempts=0;resumedAt=0;notice=''
+          if(ws!==socket||ws.readyState!==1){
+            if(socket.readyState>1)connect()
+            $('#status').textContent='Verbinden met '+app.name+'…'
+            return
+          }
+          $('section').hidden=true
+          $('#retry').hidden=false
+          $('#status').textContent=app.name+' openen…'
+          ws.send('v2:main:'+app.id)
+        }
+        $('section').append(btn)
+      }
+      if(resume){
+        if(resumedAt)resumedAt=Date.now()
+        $('section').hidden=true;$('#retry').hidden=false
+        ws.send('v2:main:'+resume.id)
+      }
       return
     }
-    if(msg.state){$('#status').textContent=msg.state;return}
-    $('#status').textContent=msg.apps.length?'':'Nog geen apps beschikbaar.'
-    for(const app of msg.apps){
-      const btn=document.createElement('button')
-      btn.innerHTML='<b></b><span></span><i>▶</i>'
-      btn.firstChild.textContent=app.name.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()
-      btn.children[1].textContent=app.name
-      const status=document.createElement('small')
-      status.textContent='Controleren…'
-      btn.children[1].append(status)
-      rows.set(app.id,status)
-      btn.onclick=()=>{
-        $('section').hidden=true
-        $('#retry').hidden=false
-        $('#status').textContent=app.name+' openen…'
-        ws.send('v2:main:'+app.id)
-      }
-      $('section').append(btn)
-    }
-    return
+    const n=++seq,bitmap=await createImageBitmap(e.data)
+    if(ws!==socket||ws.readyState!==1||hidden){bitmap.close();return}
+    if(n>painted){attempts=0;painted=n;ctx.drawImage(bitmap,0,0,540,1080);$('main').hidden=true;$('div').hidden=false}
+    bitmap.close()
+    if(direct&&ws.readyState===1)ws.send('["ack"]')
   }
-  const n=++seq,bitmap=await createImageBitmap(e.data)
-  if(n>painted){painted=n;ctx.drawImage(bitmap,0,0,540,1080);$('main').hidden=true;$('div').hidden=false}
-  bitmap.close()
-  if(direct&&ws.readyState===1)ws.send('["ack"]')
 }
+connect()
+window.ononline=()=>{if(!hidden&&socket.readyState>1)connect()}
 function point(e){
  const r=screenView.getBoundingClientRect()
  return [Math.max(0,Math.min(539,Math.floor(540*(e.clientX-r.left)/r.width))),Math.max(0,Math.min(1079,Math.floor(1080*(e.clientY-r.top)/r.height)))]
 }
-function touch(phase,xy){if(ws.readyState===1)ws.send(JSON.stringify([phase,...xy]))}
+function touch(phase,xy){if(socket.readyState===1)socket.send(JSON.stringify([phase,...xy]))}
 screenView.onpointerdown=e=>{
  if(!e.isPrimary)return
  screenView.setPointerCapture(e.pointerId)
@@ -99,11 +143,12 @@ function release(e){
  if(!down||!e.isPrimary)return
  cancelAnimationFrame(move);move=0
  if(direct)touch('up',point(e))
- else if(e.type==='pointerup')ws.send(JSON.stringify([...down[0],...point(e),Math.min(1500,Date.now()-down[1])]))
+ else if(e.type==='pointerup')socket.send(JSON.stringify([...down[0],...point(e),Math.min(1500,Date.now()-down[1])]))
  down=null
 }
 screenView.onpointerup=screenView.onpointercancel=release
-$('footer button').onclick=()=>ws.send('["back"]')
-window.onpagehide=()=>ws.close()
+$('footer button').onclick=()=>socket.send('["back"]')
+window.onpagehide=()=>{hidden=true;clearTimeout(timer);socket.close()}
+window.onpageshow=()=>{if(hidden){hidden=false;connect()}}
 </script>
 </html>
