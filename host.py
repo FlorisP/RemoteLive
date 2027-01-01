@@ -23,7 +23,13 @@ CACHE = BASE_CACHE/'BobLive'
 IGNORE = {'.git', '.android', '.agents', '.BobLive', '.RemoteLive', 'HubForceResolve.cs', 'HubForceResolve.cs.meta'}
 
 
-def snapshot():
+def snapshot(monitor=None):
+    if monitor:
+        monitor.add(BASE, recursive=False)
+        monitor.add(ROOT, recursive=False, directories_only=True)
+        for name in ('Assets', 'Packages', 'ProjectSettings'):
+            monitor.add(ROOT/name)
+
     # Match the mirror's size/time check, including linked shared Unity scripts.
     def scan(folder):
         items = []
@@ -32,6 +38,8 @@ def snapshot():
                 if e.name in IGNORE or e.name.startswith('.') or e.name.endswith(('~', '.tmp')):
                     continue
                 if e.is_dir():
+                    if monitor and (e.is_junction() or e.is_symlink()):
+                        monitor.add(Path(e.path))
                     items.append((e.name, scan(e.path)))
                 else:
                     info = e.stat()

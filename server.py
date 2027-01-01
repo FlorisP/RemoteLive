@@ -9,6 +9,7 @@ from aiortc import (RTCConfiguration, RTCIceServer, RTCPeerConnection,
 import host
 from catalog import session_caches
 from pool import Pool
+from monitor import Monitor
 import os
 
 ROOT = host.ROOT
@@ -28,7 +29,7 @@ pool = Pool(Path(os.environ['LOCALAPPDATA'])/'RemoteLive',session_caches(host.GA
 ID = ('ai:' if host.AI else '') + host.ID
 closing = False
 watch = auto and '--private' in sys.argv and not host.AI
-revision = candidate = None
+revision = monitor = None
 dirty = restarting = False
 grace_until = 0
 
@@ -43,22 +44,23 @@ def refresh_idle():
 
 
 async def check_changes():
-    global candidate, dirty
-    if not game or revision is None:
+    global dirty
+    if not game or not monitor:
         return
-    stream = game
+    if not monitor.due():
+        if monitor.failed or monitor.changed == monitor.checked:
+            refresh_idle()
+        return
+    stream, source = game, monitor
+    stamp = source.changed
     try:
         current = await asyncio.to_thread(host.snapshot)
     except (OSError, ValueError):
-        candidate = None
+        source.retry = time.monotonic() + 10
         return
-    if stream is not game or closing:
+    if stream is not game or closing or source.changed != stamp:
         return
-    # Require two identical observations so a burst of saves causes one restart.
-    if current != revision and current != candidate:
-        candidate = current
-        return
-    candidate = None if current == revision else current
+    source.checked = time.monotonic() if source.failed else stamp
     if dirty != (current != revision):
         dirty = current != revision
         if viewer:
@@ -67,7 +69,7 @@ async def check_changes():
 
 
 async def launch(warm=False):
-    global revision, candidate, dirty, restarting
+    global revision, monitor, dirty, restarting
     result = 'cold'
     try:
         notified = False
@@ -86,11 +88,17 @@ async def launch(warm=False):
         if notified:
             await viewer.ws.send_json({'launching':True})
         while not closing:
-            if watch:
-                revision = await asyncio.to_thread(host.snapshot)
-            candidate = None
             dirty = False
-            code = await host.run()
+            try:
+                if watch:
+                    monitor = Monitor()
+                    revision = await asyncio.to_thread(host.snapshot, monitor)
+                    monitor.start()
+                code = await host.run()
+            finally:
+                if monitor:
+                    monitor.close()
+                    monitor = None
             if code:
                 raise RuntimeError(f'Unity exited with code {code}')
             if not restarting or closing:
@@ -103,7 +111,7 @@ async def launch(warm=False):
         if viewer and not viewer.ws.closed:
             await viewer.ws.send_json({'failed': True})
     finally:
-        revision = candidate = None
+        revision = monitor = None
         dirty = restarting = False
         pool.change(ID,result)
 
@@ -427,7 +435,6 @@ async def main():
     task = None if local else asyncio.create_task(keep_tunnel())
     try:
         until = float('inf') if private else time.monotonic() + 4*3600
-        next_check = 0
         # Restore only explicitly marked idle games after gateway maintenance.
         resume = CACHE/'resume-once'
         if watch and resume.exists():
@@ -445,9 +452,8 @@ async def main():
                 if time.monotonic()-last_seen > (8 if play_task else 90):break
             elif auto and game:
                 pool.expire(ID, time.monotonic() - last_seen)
-            if watch and game and time.monotonic() >= next_check:
+            if watch and game:
                 await check_changes()
-                next_check = time.monotonic() + 4
             await asyncio.sleep(1)
     finally:
         closing = True
