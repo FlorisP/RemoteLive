@@ -1,7 +1,7 @@
-"""Run a private gateway and one independent loopback stream per installed game."""
+"""Supervise the gateway, shared game server and emulator service."""
 import json
-from catalog import discover, session_caches
-from pool import Pool, available_ram
+from games.catalog import discover, session_caches
+from games.pool import Pool, available_ram
 import os
 from pathlib import Path
 import subprocess as sp
@@ -27,7 +27,7 @@ def ensure(name, cache, command):
         return
     cache.mkdir(parents=True,exist_ok=True)
     with (cache/'private.log').open('ab',buffering=0) as log:
-        children[name] = sp.Popen(command, env=dict(os.environ, REMOTELIVE_GAME=name),
+        children[name] = sp.Popen(command,
             stdin=sp.DEVNULL,stdout=log,stderr=log,creationflags=sp.CREATE_NO_WINDOW)
 
 if __name__ == '__main__':
@@ -48,12 +48,9 @@ if __name__ == '__main__':
                     continue
                 pool.caches.update(session_caches(games))
                 published = len(games)
-            for name,game in games.items():
-                root = base.parent/game['project']
-                if (root/'ProjectSettings/ProjectVersion.txt').is_file():
-                    ensure(name,pool.caches[name],[sys.executable,'-u','server.py','--auto','--private'])
+            ensure('games',runtime/'games',[sys.executable,'-u','server.py','--private'])
             if (runtime/'apps/config.json').is_file():
-                ensure('preview',runtime/'apps',[sys.executable,'-u','preview.py'])
+                ensure('preview',runtime/'apps',[sys.executable,'-u','-m','previews.preview'])
             ensure('gateway',runtime,[runtime/'RemoteLive.exe'])
             try:
                 available = available_ram()
@@ -68,6 +65,6 @@ if __name__ == '__main__':
             if name in ('gateway','preview'):
                 proc.terminate()
             else:
-                (base.parent/games[name]['project']/'Library/BobLive/phone-stop').touch()
+                stop.touch()
         for proc in children.values():
-            proc.wait(timeout=20)
+            proc.wait(timeout=90)

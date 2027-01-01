@@ -4,10 +4,10 @@ from datetime import datetime
 import hashlib, json, os, re, subprocess as sp, time
 from pathlib import Path
 from aiohttp import web, WSMsgType
-from github_apps import root, api, prepare_preview, trusted_preview
-from updates import SDK
-from pool import available_ram, IDLE_SECONDS, MIN_AVAILABLE
-from fast_preview import connection
+from previews.github_apps import root, api, prepare_preview, trusted_preview
+from previews.updates import SDK
+from games.pool import available_ram, IDLE_SECONDS, MIN_AVAILABLE
+from previews.fast_preview import connection
 
 adb=SDK/'platform-tools/adb.exe'
 device='emulator-5580'

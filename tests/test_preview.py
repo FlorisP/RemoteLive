@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch,AsyncMock
 from aiohttp.test_utils import TestClient,TestServer
 from aiohttp import web
-import preview as p
+from previews import preview as p
 
 
 class PreviewTest(unittest.IsolatedAsyncioTestCase):
@@ -173,7 +173,7 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(p.cached_preview('demo'))
 
     async def test_touch_lifecycle_and_bounded_frames(self):
-        from fast_preview import Stream
+        from previews.fast_preview import Stream
         from unittest.mock import Mock
         channel=Mock()
         channel.unary_unary.return_value=AsyncMock()
@@ -232,7 +232,7 @@ class PreviewTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(run.call_count,1)
 
     def test_background_tools_do_not_open_a_console(self):
-        import github_apps as github
+        from previews import github_apps as github
         with patch.object(github.sp,'check_output',side_effect=[b'password=example\n',b'{}']) as call:
             github.api('Example','/releases/latest')
             self.assertEqual([c.args[0][0] for c in call.call_args_list],['git','curl.exe'])

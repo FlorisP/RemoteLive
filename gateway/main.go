@@ -76,7 +76,7 @@ func main() {
 			case "/apps":
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'")
-				http.ServeFile(w, r, "apps.html")
+				http.ServeFile(w, r, "web/apps.html")
 				return
 			case "/preview":
 				token := os.Getenv("PREVIEW_TOKEN")
@@ -190,7 +190,7 @@ func serveGame(w http.ResponseWriter, r *http.Request, public string, games map[
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	if path == "" {
-		page, err := os.ReadFile("home.html")
+		page, err := os.ReadFile("web/home.html")
 		if err != nil {
 			http.Error(w, "Menu unavailable", 503)
 			return
@@ -249,7 +249,7 @@ func serveGame(w http.ResponseWriter, r *http.Request, public string, games map[
 		http.NotFound(w, r)
 		return
 	}
-	page, err := os.ReadFile("player.html")
+	page, err := os.ReadFile("web/player.html")
 	link, e := os.ReadFile(filepath.Join(g.cache, "phone-link.txt"))
 	_, key, ok := strings.Cut(string(link), "#")
 	if err != nil || e != nil || !ok || !regexp.MustCompile("^[A-Za-z0-9_-]{43}$").MatchString(key) {
@@ -279,7 +279,7 @@ func sessionStatus(path string) (string, int64) {
 		if info, err := f.Stat(); err == nil {
 			return state, info.ModTime().UnixMilli()
 		}
-	case "cold", "starting", "waiting", "stopping", "failed":
+	case "cold", "starting", "waiting", "stopping", "failed", "retry":
 	default:
 		return "offline", 0
 	}

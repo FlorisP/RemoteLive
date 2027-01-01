@@ -13,5 +13,5 @@ if(Test-Path "$protoDir/emulator_controller.proto"){
     & "$runtime/env/Scripts/python.exe" -m grpc_tools.protoc -I "$protoDir" --python_out="$runtime/apps" emulator_controller.proto
     if($LASTEXITCODE){throw 'Emulator protocol generation failed'}
 }
-& $Go build -C "$PSScriptRoot/tail" -trimpath -o "$runtime/RemoteLive.exe" .
+& $Go build -C "$PSScriptRoot/gateway" -trimpath -o "$runtime/RemoteLive.exe" .
 if($LASTEXITCODE){throw 'Go build failed'}

@@ -11,7 +11,7 @@ import logging
 
 HOME = Path(os.environ['LOCALAPPDATA'])
 RUNTIME = HOME/'RemoteLive'
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SDK = HOME/'Android/Sdk'
 TOOLS = SDK/'build-tools/35.0.0'
 JAVA = Path('C:/Program Files/Android/Android Studio/jbr/bin/java.exe')

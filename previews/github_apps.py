@@ -1,6 +1,11 @@
-import os,subprocess as sp,json,re,hashlib
+import os,subprocess as sp,json,re,hashlib,sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+
+# The gateway runs this script with Python's isolated mode (-I).
+if __name__ == '__main__':
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 root=Path(os.environ['LOCALAPPDATA'])/'RemoteLive/apps'
 # pythonw has no console to inherit. Keep all Git, curl and signing tools windowless.
 def output(args, **kwargs):
@@ -43,9 +48,7 @@ def download(repo,asset,path,artifact=False):
     return digest
 
 def sync(online=True):
-    import sys
-    sys.path.insert(0,str(Path(__file__).resolve().parent))
-    from updates import verify
+    from previews.updates import verify
     cfg=json.loads((root/'config.json').read_text())
     index=root/'index.json'
     old={e['id']:e for e in json.loads(index.read_text())} if index.exists() else {}
@@ -97,7 +100,7 @@ def trusted_preview(run,sha):
 
 def prepare_preview(repo,pkg,sha,run_id):
     import tempfile,zipfile,shutil
-    from updates import verify, JAVA,TOOLS
+    from previews.updates import verify, JAVA,TOOLS
     run=api(repo,'/actions/runs/'+str(int(run_id)))
     if not trusted_preview(run,sha):
         raise ValueError('Unexpected workflow')

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-import updates
+from previews import updates
 
 
 class IndexTests(unittest.TestCase):

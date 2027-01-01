@@ -59,7 +59,7 @@ func scanReleases(dir string) {
 	if _, err := os.Stat(filepath.Join(apps, "config.json")); err != nil {
 		return
 	}
-	cmd := exec.Command(filepath.Join(dir, "env", "Scripts", "pythonw.exe"), "-I", "github_apps.py")
+	cmd := exec.Command(filepath.Join(dir, "env", "Scripts", "pythonw.exe"), "-I", "previews/github_apps.py")
 	if out, err := os.OpenFile(filepath.Join(apps, "private.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); err == nil {
 		defer out.Close()
 		cmd.Stdout, cmd.Stderr = out, out
@@ -84,7 +84,7 @@ func (c *releaseChecks) onRequest(r *http.Request) {
 
 func watchBuilds(dir string) {
 	for {
-		cmd := exec.Command(filepath.Join(dir, "env", "Scripts", "pythonw.exe"), "-I", "updates.py")
+		cmd := exec.Command(filepath.Join(dir, "env", "Scripts", "pythonw.exe"), "-I", "previews/updates.py")
 		if err := cmd.Run(); err != nil {
 			log.Printf("Update index: %v", err)
 		}

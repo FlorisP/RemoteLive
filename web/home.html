@@ -27,7 +27,7 @@ h2{flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px;font-weight:650;marg
 [data-state=ready]{color:#70f6cc}
 [data-state=updating],[data-state=pending],[data-state=starting],[data-state=waiting],[data-state=stopping]{color:#ffcb6b}
 [data-state=playing]{color:#96bfff}
-[data-state=failed],[data-state=offline]{color:#ffa0a6}
+[data-state=retry],[data-state=failed],[data-state=offline]{color:#ffa0a6}
 nav a:after{content:'';border-block:7px solid transparent;border-left:11px solid #70f6cc}
 p{text-align:center;font-size:13px;color:#a8afca;margin:24px 0 0}
 @media(min-width:660px) and (max-height:500px){h1{display:none}nav{margin-top:16px;grid-template-columns:1fr 1fr}main{padding-top:14px}p{margin-top:12px}}
@@ -155,7 +155,7 @@ p{text-align:center;font-size:13px;color:#a8afca;margin:24px 0 0}
 <script>
 const labels={cold:'Starten',starting:'Bezig met starten',ready:'Direct spelen',playing:'In gebruik',
   pending:'In gebruik · update beschikbaar',updating:'Nieuwe versie voorbereiden…',
-  waiting:'Wacht op vrije plek',stopping:'Afsluiten…',failed:'Opnieuw proberen',offline:'Niet beschikbaar'}
+  waiting:'Wacht op vrije plek',stopping:'Afsluiten…',retry:'Wacht op codewijziging',failed:'Opnieuw proberen',offline:'Niet beschikbaar'}
 const grid=document.querySelector('nav')
 const cards=[...grid.querySelectorAll('a')]
 const historyKey='remotelive.recent'

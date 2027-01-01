@@ -1,7 +1,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-from catalog import discover, start_scene
+from games.catalog import discover, start_scene
 
 class Discovery(unittest.TestCase):
     def setUp(self):

@@ -105,7 +105,7 @@ func testAIPlayer(t *testing.T, id string, g game) {
 		serveGame(w, r, ts.URL, games)
 	}))
 	defer ts.Close()
-	cmd := exec.Command(os.Getenv("REMOTELIVE_TEST_PYTHON"), "smoke.py", ts.URL)
+	cmd := exec.Command(os.Getenv("REMOTELIVE_TEST_PYTHON"), "-m", "tests.smoke", ts.URL)
 	cmd.Env = append(os.Environ(), "REMOTELIVE_TEST_GAMES="+id)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -137,7 +137,7 @@ func TestSessionRecency(t *testing.T) {
 	if state, stamp := sessionStatus(path); state != "offline" || stamp != 0 {
 		t.Fatal(state, stamp)
 	}
-	for _, state := range []string{"playing", "ready", "pending", "updating", "starting", "cold", "waiting", "stopping", "failed"} {
+	for _, state := range []string{"playing", "ready", "pending", "updating", "starting", "cold", "waiting", "stopping", "failed", "retry"} {
 		if err := os.WriteFile(path, []byte(state), 0600); err != nil {
 			t.Fatal(err)
 		}

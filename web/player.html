@@ -206,6 +206,7 @@ function connect(){
       if(data.queued)status('Wachten op een vrije plek in RemoteLive…')
       if(data.launching)status('Unity start het spel op je pc…')
       if(data.updating)status('Nieuwe versie voorbereiden…')
+      if(data.retry)status('Start mislukt. Na een wijziging op de pc probeert RemoteLive het opnieuw.')
       if(data.failed)status('Unity kon het spel niet starten. Controleer het play.log op de pc.')
       if(data.ready){
         if(!data.waiting)status('Spelbeeld laden… Dit kan even duren.')

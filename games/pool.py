@@ -102,15 +102,21 @@ class Pool:
         with self.locked():
             return self.stop_oldest({key:self.state(key) for key in self.caches})
 
-    def reserve(self, name):
+    def reserve(self, name, background=False):
         with self.locked():
             states = {key:self.state(key) for key in self.caches}
             if states[name] in OCCUPIED:
                 return False
+            if background:
+                available = available_ram()
+                if available is not None and available < MIN_AVAILABLE:
+                    return False
             if sum(s in OCCUPIED for s in states.values()) < LIMIT:
                 (self.caches[name]/'idle').unlink(missing_ok=True)
                 self.write(name,'starting')
                 return True
+            if background:
+                return False
             # Reserve no new slot until the previous Unity process has really exited.
             if states[name]!='waiting':
                 self.write(name,'waiting')

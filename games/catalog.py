@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import re
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
 PORTS = range(18769, 20000)
 
 

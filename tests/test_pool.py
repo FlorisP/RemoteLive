@@ -5,8 +5,8 @@ import os
 import tempfile
 import unittest
 
-from catalog import session_caches
-from pool import Pool, MIN_AVAILABLE, available_ram
+from games.catalog import session_caches
+from games.pool import Pool, MIN_AVAILABLE, available_ram
 
 
 class Sessions(unittest.TestCase):
