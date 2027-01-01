@@ -1,6 +1,6 @@
 """Run a private gateway and one independent loopback stream per installed game."""
 import json
-from catalog import discover
+from catalog import discover, session_caches
 from pool import Pool, available_ram
 import os
 from pathlib import Path
@@ -46,11 +46,11 @@ if __name__ == '__main__':
                 except PermissionError:
                     time.sleep(.1)
                     continue
+                pool.caches.update(session_caches(games))
                 published = len(games)
             for name,game in games.items():
                 root = base.parent/game['project']
                 if (root/'ProjectSettings/ProjectVersion.txt').is_file():
-                    pool.caches[name] = root/'Library/BobLive'
                     ensure(name,pool.caches[name],[sys.executable,'-u','server.py','--auto','--private'])
             if (runtime/'apps/config.json').is_file():
                 ensure('preview',runtime/'apps',[sys.executable,'-u','preview.py'])

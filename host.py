@@ -6,16 +6,20 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 GAMES = read_games()
-ID = os.environ.get('REMOTELIVE_GAME','party')
+AI = '--ai' in sys.argv
+ID = sys.argv[sys.argv.index('--ai')+1] if AI else os.environ.get('REMOTELIVE_GAME','party')
 GAME = GAMES[ID]
 ROOT = BASE.parent/GAME['project']
-COPY = ROOT/'Library'/GAME['copy']
-CACHE = ROOT/'Library/BobLive'
+BASE_CACHE = ROOT/'Library'
+if AI:BASE_CACHE /= 'RemoteLiveAI'
+COPY = BASE_CACHE/GAME['copy']
+CACHE = BASE_CACHE/'BobLive'
 IGNORE = {'.git', '.android', '.agents', '.BobLive', '.RemoteLive', 'HubForceResolve.cs', 'HubForceResolve.cs.meta'}
 
 
@@ -74,6 +78,15 @@ def sync(src, dest):
     return copied
 
 
+def isolate_settings(path, route):
+    # Unity uses company/product for both PlayerPrefs and persistentDataPath.
+    data=path.read_bytes()
+    for key,value in ((b'companyName',b'RemoteLiveAI'),(b'productName',b'AI-'+route.encode('ascii'))):
+        data,count=re.subn(rb'(?m)^  '+key+rb':[^\r\n]*',b'  '+key+b': '+value,data)
+        if count!=1:raise ValueError('Missing or ambiguous Unity storage identity')
+    path.write_bytes(data)
+
+
 def prepare():
     GAME['scene'] = start_scene(ROOT)
     if COPY.resolve() != COPY:
@@ -90,9 +103,9 @@ def prepare():
         # A terminated batch process can leave its lock file behind.
         check = """$ErrorActionPreference='Stop'
         $editors = Get-CimInstance Win32_Process -Filter "Name='Unity.exe'"
-        if ($editors | Where-Object { !$_.CommandLine -or $_.CommandLine -like '*SESSION_NAME*' }) { exit 1 }
+        if ($editors | Where-Object { !$_.CommandLine -or $_.CommandLine.Replace('/','\\') -like '*SESSION_NAME*' }) { exit 1 }
         """
-        check = check.replace("SESSION_NAME", COPY.name)
+        check = check.replace("SESSION_NAME", str(COPY).replace("'", "''"))
         result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', check],
                                 creationflags=subprocess.CREATE_NO_WINDOW, timeout=45)
         if result.returncode:
@@ -112,6 +125,7 @@ def prepare():
             if dest.is_symlink() or dest.is_junction() or dest.resolve().parent != COPY:
                 raise RuntimeError('Unexpected cache path')
         copied += sync(ROOT/name, dest)
+    if AI:isolate_settings(COPY/'ProjectSettings/ProjectSettings.asset',ID)
     print(f'RemoteLive copied {copied} files in {time.monotonic()-start:.2f}s', flush=True)
     return unity
 

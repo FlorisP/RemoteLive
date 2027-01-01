@@ -7,42 +7,41 @@ from aiohttp import web, WSMsgType
 from aiortc import (RTCConfiguration, RTCIceServer, RTCPeerConnection,
                     RTCSessionDescription, VideoStreamTrack)
 import host
+from catalog import session_caches
 from pool import Pool
 import os
 
 ROOT = host.ROOT
-CACHE = ROOT / 'Library/BobLive'
+CACHE = host.CACHE
 HTML = Path(__file__).with_name('player.html')
 TOKEN = secrets.token_urlsafe(32)
 KEY = secrets.token_hex(32)
 game = viewer = None
 origin = ''
-auto = '--auto' in sys.argv
+auto = host.AI or '--auto' in sys.argv
 suffix = ('/?auto#' if auto else '/#') + TOKEN
 session = CACHE / ('phone-session.txt' if auto else 'session.txt')
 link = CACHE / ('phone-link.txt' if auto else 'link.txt')
 play_task = None
 last_seen = 0
-pool = Pool(Path(os.environ['LOCALAPPDATA'])/'RemoteLive',
-            {key:host.BASE.parent/cfg['project']/'Library/BobLive'
-             for key,cfg in host.GAMES.items()})
-ID = host.ID
+pool = Pool(Path(os.environ['LOCALAPPDATA'])/'RemoteLive',session_caches(host.GAMES))
+ID = ('ai:' if host.AI else '') + host.ID
+closing = False
 
 
 async def launch():
     result = 'cold'
     try:
         notified = False
-        while viewer:
-            pool.caches.update({key:host.BASE.parent/cfg['project']/'Library/BobLive'
-                                for key,cfg in host.read_games().items()})
+        while viewer and not closing:
+            pool.caches.update(session_caches(host.read_games()))
             if pool.reserve(ID):
                 break
             if not notified:
                 await viewer.ws.send_json({'queued':True})
                 notified = True
             await asyncio.sleep(.5)
-        if not viewer:
+        if not viewer or closing:
             return
         if notified:
             await viewer.ws.send_json({'launching':True})
@@ -232,7 +231,7 @@ async def editor(reader, writer):
 
 async def socket(request):
     global viewer, last_seen
-    if request.headers.get('Origin') != origin:
+    if closing or request.headers.get('Origin') != origin:
         raise web.HTTPForbidden()
     ws = web.WebSocketResponse(heartbeat=20, max_msg_size=65536, compress=False)
     await ws.prepare(request)
@@ -343,16 +342,17 @@ async def keep_tunnel():
 
 
 async def main():
-    global origin, last_seen
+    global origin, last_seen, closing
     private = '--private' in sys.argv
-    local = private or '--local' in sys.argv
+    local = host.AI or private or '--local' in sys.argv
     app = web.Application()
     app.add_routes([web.get('/', home), web.get('/live', socket)])
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
-    port = host.GAME["port"] if local else 18764
+    port = 0 if host.AI else host.GAME["port"] if local else 18764
     site = web.TCPSite(runner, '127.0.0.1', port)
     await site.start()
+    port = runner.addresses[0][1]
     bridge = await asyncio.start_server(editor, '127.0.0.1', 0)
     session.write_text(str(bridge.sockets[0].getsockname()[1])+'\n'+KEY)
     link.unlink(missing_ok=True)
@@ -363,12 +363,19 @@ async def main():
     if local:
         origin = f'http://127.0.0.1:{port}'
         link.write_text(origin+suffix)
+        if host.AI:
+            print(port,flush=True)
+            sys.stdout=(CACHE/'private.log').open('a',buffering=1)
     task = None if local else asyncio.create_task(keep_tunnel())
     try:
         until = float('inf') if private else time.monotonic() + 4*3600
+        if host.AI:last_seen=time.monotonic()
         while time.monotonic() < until and not stop.exists():
             if auto and viewer:
                 last_seen = time.monotonic()
+            elif host.AI:
+                # A dropped browser can briefly reconnect without leaving an editor running.
+                if time.monotonic()-last_seen > (8 if play_task else 90):break
             elif auto and game:
                 pool.expire(ID, time.monotonic() - last_seen)
             await asyncio.sleep(1)
@@ -376,6 +383,12 @@ async def main():
         if task:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        if host.AI:
+            closing=True
+            if play_task and not play_task.done():
+                (CACHE/'idle').touch()
+                if pool.state(ID) in ('starting','playing','ready'):pool.change(ID,'stopping')
+                await play_task
         for file in (session, link):
             file.unlink(missing_ok=True)
         bridge.close()
@@ -392,6 +405,15 @@ async def main():
 
 if __name__ == '__main__':
     try:
-        asyncio.run(main())
+        if host.AI:
+            import msvcrt
+            if CACHE.resolve()!=CACHE:raise RuntimeError('Redirected AI cache')
+            CACHE.mkdir(parents=True,exist_ok=True)
+            with (CACHE/'server.lock').open('a+b') as lock:
+                try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+                except PermissionError:sys.exit('AI session already in use: '+host.ID)
+                asyncio.run(main())
+        else:
+            asyncio.run(main())
     except KeyboardInterrupt:
         pass

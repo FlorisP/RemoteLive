@@ -16,6 +16,7 @@ public static class BobLivePlayHost
 
     public static void Run()
     {
+        Debug.Log($"RemoteLive storage: {Application.companyName}/{Application.productName} at {Application.persistentDataPath}");
         Directory.CreateDirectory("Library/BobLive");
         File.Copy(Shared, Local, true);
         var args = System.Environment.GetCommandLineArgs();

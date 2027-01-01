@@ -28,15 +28,17 @@ async def main():
         page=await browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True)
         page.on('pageerror',lambda e: print('Page error',e))
         await page.add_init_script("localStorage.remoteLiveSound='off'")
-        await page.goto(sys.argv[1])
+        response=await page.goto(sys.argv[1])
+        selected=os.environ['REMOTELIVE_TEST_GAMES']
+        if not selected or response.headers.get('x-remotelive-ai')!=selected:
+            raise RuntimeError('Expected the isolated TestMobile server')
         await page.wait_for_selector('.state[data-state]')
         await page.screenshot(path=out/'home.png')
         menu=await browser.new_page(viewport={'width':390,'height':844},has_touch=True,is_mobile=True)
         await menu.goto(sys.argv[1])
         from catalog import read_games
         games=read_games()
-        selected=os.getenv('REMOTELIVE_TEST_GAMES')
-        for game in selected.split(',') if selected else games:
+        for game in selected.split(','):
             if game not in games:
                 raise ValueError(f'Unknown game {game}')
             await page.locator(f'a[href="/{game}"]').tap()
@@ -82,21 +84,21 @@ async def main():
                 if await page.evaluate('ctx.getImageData(70,450,1,1).data[0] > 230'):
                     await page.touchscreen.tap(190,400)
                 await page.wait_for_function('ctx.getImageData(110,530,1,1).data[0] > 210',timeout=8000)
-                selected = """() => {
+                letter_selected = """() => {
                     const pixels = ctx.getImageData(52,612,64,60).data
                     let green = 0
                     for(let i=0;i<pixels.length;i+=4)
                         if(pixels[i]<100 && pixels[i+1]>145 && pixels[i+1]>pixels[i+2]) green++
                     return green > 1000
                 }"""
-                if await page.evaluate(selected):
+                if await page.evaluate(letter_selected):
                     await page.touchscreen.tap(60,540)
-                    await page.wait_for_function('() => !('+selected+')()',timeout=5000)
+                    await page.wait_for_function('() => !('+letter_selected+')()',timeout=5000)
                 await page.touchscreen.tap(195,705)
                 await page.wait_for_timeout(2500)
                 await page.screenshot(path=out/'wordfitt-roll.png')
                 await page.touchscreen.tap(60,540)
-                await page.wait_for_function(selected,timeout=6000)
+                await page.wait_for_function(letter_selected,timeout=6000)
                 await page.screenshot(path=out/'wordfitt-letter.png')
             else:
                 await page.wait_for_timeout(1600)

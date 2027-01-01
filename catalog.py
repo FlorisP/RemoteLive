@@ -16,6 +16,15 @@ def read_games():
     return games
 
 
+def session_caches(games, parent=BASE.parent):
+    caches={}
+    for key,cfg in games.items():
+        library=parent/cfg['project']/'Library'
+        caches[key]=library/'BobLive'
+        caches['ai:'+key]=library/'RemoteLiveAI/BobLive'
+    return caches
+
+
 def start_scene(root):
     settings = (root/'ProjectSettings/EditorBuildSettings.asset').read_text(encoding='utf-8')
     match = re.search(r'^ *- enabled: 1[ \t]*\r?\n +path: (.+)$', settings, re.M)

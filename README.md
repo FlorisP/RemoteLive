@@ -2,7 +2,7 @@
 
 [Android-app](App/README.md) · [Download RemoteLive.apk](https://github.com/FlorisP/RemoteLive/releases/latest/download/RemoteLive.apk)
 
-Open op je telefoon met Tailscale het adres uit `%LOCALAPPDATA%\PartyBobs\BobLive\address.txt`. Kies op **/** een game. **QUIT** verlaat het spel en opent de RemoteLive-spellenlijst. In Sandbox kies je **MENU** voor de andere experimenten. **⛶** opent volledig scherm. De pc moet ingeschakeld zijn en de gebruiker aangemeld. Elke game heeft één speler tegelijk en stopt uiterlijk na 24 uur zonder speler. De stream geeft beeld, aanrakingen en het bestaande spelgeluid door. Via Tailscale staat geluid altijd aan. Als de browser automatisch afspelen blokkeert, start het geluid bij de eerste tik in het spel.
+Open op je telefoon met Tailscale het adres uit `%LOCALAPPDATA%\PartyBobs\BobLive\address.txt`. Kies op **/** een game. **QUIT** verlaat het spel en opent de RemoteLive-spellenlijst. In Sandbox kies je **MENU** voor de andere experimenten. **⛶** opent volledig scherm. De pc moet ingeschakeld zijn en de gebruiker aangemeld. Elke game heeft één telefoonsessie en daarnaast ruimte voor één lokale AI-test. De telefoonsessie stopt uiterlijk na 24 uur zonder speler. De stream geeft beeld, aanrakingen en het bestaande spelgeluid door. Via Tailscale staat geluid altijd aan. Als de browser automatisch afspelen blokkeert, start het geluid bij de eerste tik in het spel.
 
 ## Geluid
 
@@ -68,13 +68,23 @@ Controleer met `python -m unittest test_updates test_catalog test_pool` en `go t
 3. Meld zo nodig het apparaat aan via de tijdelijke link in `%LOCALAPPDATA%\PartyBobs\BobLive\login.txt`. Houd het profiel, de link en alle sessiesleutels privé. De gateway opent geen LAN-poort.
 4. Voor onderhoud aan de server maak je `%LOCALAPPDATA%\RemoteLive\stop` aan. Wacht tot de taak gestopt is, bouw bij Go-wijzigingen opnieuw en start de taak. Het serverlog staat in dezelfde map onder `private.log`.
 
-## Testen
+## AI-speeltests
 
-Voor een nieuwe speeltest maak je vanuit de betreffende projectroot met PowerShell `New-Item -ItemType File -Force Library/BobLive/idle` aan. Wacht tot de bijbehorende batchinstantie is afgesloten en open de spelroute opnieuw. Controleer `Library/BobLive/private.log` en `play.log` in het project. Gebruik de gewone Unity Editor hier niet voor.
+De gewone spelroute blijft voor de speler op de telefoon. De AI krijgt per spel een aparte Unity-kopie onder `Library/RemoteLiveAI/`, met eigen spelstatus, sessiesleutel, beeld, invoer en geluid. De AI-kopie gebruikt `RemoteLiveAI` en `AI-<route>` als Unity-bedrijf en product voor PlayerPrefs en persistentDataPath. De lokale testvoortgang blijft tussen tests bewaard. Externe accounts en door spellen zelf ingestelde absolute opslagpaden vallen buiten deze scheiding. Beide kopieën tellen mee voor de limiet van vier editors.
 
-Voer `python -m unittest -v test_pool` uit op Windows voor gelijktijdige startverzoeken, de limiet van vier, de RAM-drempel, de 24-uursgrens, hervatten en het vrijgeven van een plek. Deze tests gebruiken tijdelijke mappen.
+Voor een eigen bot start je vanuit deze map de volgende opdracht in een apart proces. Vervang crashpets door de geregistreerde route zonder slash.
 
-Voer hier `go test -C tail ./...` uit voor routecontroles. Voor de mobiele browsertest moeten de gekozen games vrij zijn. Stel `REMOTELIVE_SMOKE=1` en `REMOTELIVE_TEST_PYTHON` in op het pad van Python met Playwright en lokaal geïnstalleerde Chrome. Voer `go test -C tail -count=1 -timeout 10m -v` uit. Deze test gebruikt een tijdelijke loopbackserver en bedient de geïsoleerde games. Met `REMOTELIVE_TEST_GAMES=wordfitt` test je alleen Wordfitt. Controleer Tailscale apart vanaf een telefoon.
+```powershell
+& "$env:LOCALAPPDATA/RemoteLive/env/Scripts/python.exe" -u server.py --ai crashpets
+```
+
+Wacht op de eerste uitvoerregel met de tijdelijke lokale poort. Lees alleen bij een geslaagde start de bijbehorende URL met fragment uit `Library/RemoteLiveAI/BobLive/phone-link.txt` in de spelmap. Houd deze privé. De AI-server luistert alleen op loopback. Een tweede AI-test van hetzelfde spel stopt met een fout. Gebruik nooit de gewone telefoonlink als alternatief. De projectkopie wordt bijgewerkt bij het starten van Unity. Controleer `play.log` en `private.log` in dezelfde AI-map.
+
+Sluit de AI-client na de test. Zonder verbinding stopt de AI-server na acht seconden, of na negentig seconden als er nog geen speler was. Voor direct afsluiten maak je alleen in de eigen AI-map `phone-stop` aan. Wacht tot het proces is afgesloten. De Unity-importcache blijft op schijf. De gewone spelroute, het telefoonmenu en de normale editor blijven beschikbaar.
+
+Voer `python -m unittest test_pool test_catalog` uit op Windows voor gelijktijdige reserveringen, cachepaden, de limiet van vier, de RAM-drempel en het vrijgeven van een plek.
+
+Voer hier `go test -C tail ./...` uit voor routecontroles. De mobiele browsertest start zelf een AI-instantie per spel en sluit die na afloop. Kies expliciet de routes met bijvoorbeeld `REMOTELIVE_TEST_GAMES=wordfitt` of `REMOTELIVE_TEST_GAMES=party,brain`. Stel `REMOTELIVE_SMOKE=1` en `REMOTELIVE_TEST_PYTHON` in op het pad van Python met Playwright en lokaal geïnstalleerde Chrome. Voer `go test -C tail -count=1 -timeout 12m -v` uit. De tijdelijke loopbackserver toont uitsluitend de gekozen AI-instantie. De eerste import kan enkele minuten duren. Controleer Tailscale apart vanaf een telefoon.
 
 ## Nieuw spel of andere startscène
 

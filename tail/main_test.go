@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -45,6 +47,50 @@ func TestMobile(t *testing.T) {
 	}
 	t.Chdir("..")
 	games := loadGames()
+	selected := os.Getenv("REMOTELIVE_TEST_GAMES")
+	if selected == "" {
+		t.Fatal("Select the AI test routes with REMOTELIVE_TEST_GAMES")
+	}
+	ids := strings.Split(selected, ",")
+	for _, id := range ids {
+		g, ok := games[id]
+		if !ok {
+			t.Fatalf("Unknown game %q", id)
+		}
+		t.Run(id, func(t *testing.T) { testAIPlayer(t, id, g) })
+	}
+}
+
+// This test server only knows the AI session. Never fall back to the phone.
+func testAIPlayer(t *testing.T, id string, g game) {
+	python := filepath.Join(os.Getenv("LOCALAPPDATA"), "RemoteLive", "env", "Scripts", "python.exe")
+	backend := exec.Command(python, "-u", "server.py", "--ai", id)
+	backend.Stderr = os.Stderr
+	output, err := backend.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = backend.Start(); err != nil {
+		t.Fatal(err)
+	}
+	first, err := bufio.NewReader(output).ReadString('\n')
+	port, parseErr := strconv.Atoi(strings.TrimSpace(first))
+	if err != nil || parseErr != nil || port < 1 || port > 65535 {
+		backend.Wait()
+		t.Fatal("Could not start isolated AI server")
+	}
+	g.cache = filepath.Join(filepath.Dir(g.cache), "RemoteLiveAI", "BobLive")
+	g.Port = port
+	g.proxy = gameProxy(port)
+	games := map[string]game{id: g}
+	defer func() {
+		if err := os.WriteFile(filepath.Join(g.cache, "phone-stop"), nil, 0600); err != nil {
+			t.Error(err)
+		}
+		if err := backend.Wait(); err != nil {
+			t.Error(err)
+		}
+	}()
 	var ts *httptest.Server
 	ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if "http://"+r.Host != ts.URL {
@@ -55,10 +101,12 @@ func TestMobile(t *testing.T) {
 			http.Error(w, "local test", 404)
 			return
 		}
+		w.Header().Set("X-RemoteLive-AI", id)
 		serveGame(w, r, ts.URL, games)
 	}))
 	defer ts.Close()
 	cmd := exec.Command(os.Getenv("REMOTELIVE_TEST_PYTHON"), "smoke.py", ts.URL)
+	cmd.Env = append(os.Environ(), "REMOTELIVE_TEST_GAMES="+id)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {

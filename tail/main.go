@@ -147,6 +147,7 @@ func main() {
 type game struct {
 	Project string
 	Port    int
+	cache   string
 	proxy   *httputil.ReverseProxy
 }
 
@@ -161,18 +162,23 @@ func loadGames() map[string]game {
 		return nil
 	}
 	for id, g := range games {
-		target, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", g.Port))
-		g.proxy = &httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
-			p.SetURL(target)
-			p.Out.URL.Path = "/live"
-			p.Out.URL.RawPath = ""
-			p.Out.Header.Set("Origin", target.String())
-			p.Out.Header.Del("Cookie")
-			p.Out.Header.Del("Authorization")
-		}}
+		g.cache = filepath.Join("..", g.Project, "Library", "BobLive")
+		g.proxy = gameProxy(g.Port)
 		games[id] = g
 	}
 	return games
+}
+
+func gameProxy(port int) *httputil.ReverseProxy {
+	target, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", port))
+	return &httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
+		p.SetURL(target)
+		p.Out.URL.Path = "/live"
+		p.Out.URL.RawPath = ""
+		p.Out.Header.Set("Origin", target.String())
+		p.Out.Header.Del("Cookie")
+		p.Out.Header.Del("Authorization")
+	}}
 }
 
 var cardPattern = regexp.MustCompile(`(?s)<a href="/([a-z0-9-]+)">.*?</a>`)
@@ -211,7 +217,7 @@ func serveGame(w http.ResponseWriter, r *http.Request, public string, games map[
 		states := make(map[string]string)
 		recent := make(map[string]int64)
 		for id, g := range games {
-			path := filepath.Join("..", g.Project, "Library", "BobLive", "state.txt")
+			path := filepath.Join(g.cache, "state.txt")
 			states[id], recent[id] = sessionStatus(path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -244,7 +250,7 @@ func serveGame(w http.ResponseWriter, r *http.Request, public string, games map[
 		return
 	}
 	page, err := os.ReadFile("player.html")
-	link, e := os.ReadFile(filepath.Join("..", g.Project, "Library", "BobLive", "phone-link.txt"))
+	link, e := os.ReadFile(filepath.Join(g.cache, "phone-link.txt"))
 	_, key, ok := strings.Cut(string(link), "#")
 	if err != nil || e != nil || !ok || !regexp.MustCompile("^[A-Za-z0-9_-]{43}$").MatchString(key) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 
+from catalog import session_caches
 from pool import Pool, MIN_AVAILABLE, available_ram
 
 
@@ -17,6 +18,26 @@ class Sessions(unittest.TestCase):
         self.pool = Pool(base,self.games)
         for folder in self.games.values():
             folder.mkdir()
+
+    def test_ai_and_phone_share_limit_but_not_state(self):
+        base=self.games[0]
+        games={key:dict(project=key) for key in ('one','two','three')}
+        caches=session_caches(games,base)
+        self.assertEqual(len(set(caches.values())),6)
+        for folder in caches.values():folder.mkdir(parents=True)
+        pool=Pool(base,caches)
+        for key in ('one','ai:one','two','ai:two'):
+            self.assertTrue(pool.reserve(key))
+            pool.change(key,'playing')
+        self.assertFalse(pool.reserve('three'))
+        self.assertFalse(pool.reserve('ai:three'))
+        pool.change('ai:one','ready')
+        self.assertFalse(pool.reserve('three'))
+        self.assertTrue((caches['ai:one']/'idle').exists())
+        self.assertFalse((caches['one']/'idle').exists())
+        self.assertEqual(pool.state('one'),'playing')
+        pool.change('ai:one','offline')
+        self.assertTrue(pool.reserve('three'))
 
     def test_simultaneous_launches(self):
         with ProcessPoolExecutor(max_workers=6) as workers:
