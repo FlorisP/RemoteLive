@@ -179,8 +179,13 @@ class _UpdatesPageState extends State<UpdatesPage> with WidgetsBindingObserver {
       ),
     ),
   );
-  String category(Map g) =>
-      (g['id'] as String).startsWith('com.floris.') ? 'Games' : 'Apps';
+  String category(Map g) {
+    final id = g['id'] as String;
+    return id.startsWith('com.tanoshimobile.') ||
+            id == 'com.TanoshiMobile.Wordfitt'
+        ? 'Games'
+        : 'Apps';
+  }
 
   Widget gameTile(Map g) {
     final old = g['old'] as int;

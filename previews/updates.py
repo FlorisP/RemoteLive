@@ -35,6 +35,10 @@ def verify(path, package, signer=SIGNER):
     return int(match[2])
 
 
+def game_id(package):
+    return package == 'com.TanoshiMobile.Wordfitt' or re.fullmatch(r'com\.tanoshimobile\.[a-z][a-z0-9]*', package)
+
+
 def builds():
     configs = json.loads((HOME/'UnityAutoAndroid/projects.json').read_text(encoding='utf-8-sig'))
     games = json.loads((RUNTIME/'catalog.json').read_text(encoding='utf8'))
@@ -47,12 +51,12 @@ def builds():
         if name == 'Party Bobs':
             files = [p for p in folder.glob('PartyBobs-*.apk') if re.fullmatch(r'PartyBobs-\d{18,20}\.apk',p.name)]
             if files:
-                yield name,'com.floris.partybobs',max(files,key=lambda p:int(p.stem.split('-')[1]))
+                yield name,'com.tanoshimobile.partybobs',max(files,key=lambda p:int(p.stem.split('-')[1]))
             continue
         if not (RUNTIME/'allow-local-tests').is_file():
             continue
         for cfg in configs.values():
-            if Path(cfg['root']) == root and cfg['cert']==SIGNER and re.fullmatch(r'[\w-]+',cfg['repo']):
+            if Path(cfg['root']) == root and game_id(cfg['id']) and cfg['cert']==SIGNER and re.fullmatch(r'[\w-]+',cfg['repo']):
                 yield name,cfg['id'],folder/(cfg['repo']+'.apk')
 
 
@@ -60,7 +64,7 @@ def permitted(entry):
     if (RUNTIME/'allow-local-tests').is_file():
         return True
     # The Party Bobs publisher records the digest only after verifying the GitHub asset.
-    if entry['id'] != 'com.floris.partybobs':
+    if entry['id'] != 'com.tanoshimobile.partybobs':
         return False
     log = ROOT/'Party Bobs/Build/ApkAutomation/build.log'
     if not log.exists():
@@ -72,12 +76,21 @@ def permitted(entry):
 
 def scan():
     old = {entry['id']:entry for entry in json.loads(INDEX.read_text())} if INDEX.exists() else {}
+    # Retire existing APKs without renaming them or rechecking them every 30 seconds.
+    retired = RUNTIME/'retired-games.json'
+    skipped = json.loads(retired.read_text()) if retired.exists() else {}
+    legacy = {b['path']: [b['stamp'], b['size']] for b in old.values() if not game_id(b['id'])}
+    if legacy:
+        skipped.update(legacy)
+        retired.write_text(json.dumps(skipped))
     entries = []
     for name,package,path in builds():
         try:
             if not path.is_file() or path.resolve().parent != ROOT/name/'Build/Android':
                 continue
             stat = path.stat()
+            if skipped.get(str(path)) == [stat.st_mtime_ns, stat.st_size]:
+                continue
             cached = old.get(package,{})
             if (cached.get('stamp'),cached.get('path'),cached.get('size')) == (stat.st_mtime_ns,str(path),stat.st_size):
                 entries.append(cached)

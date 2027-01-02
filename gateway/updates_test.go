@@ -17,7 +17,7 @@ func TestUpdates(t *testing.T) {
 	if err := os.WriteFile(apk, []byte("test"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	entries := []localBuild{{buildInfo{"com.floris.game", "My game", 42, 4, hash}, apk}}
+	entries := []localBuild{{buildInfo{"com.tanoshimobile.game", "My game", 42, 4, hash}, apk}}
 	data, _ := json.Marshal(entries)
 	os.WriteFile(filepath.Join(dir, "updates.json"), data, 0600)
 	for _, tc := range []struct {
@@ -35,7 +35,7 @@ func TestUpdates(t *testing.T) {
 		if w.Code != tc.code || strings.Contains(w.Body.String(), "hidden.apk") {
 			t.Fatal(tc, w.Body.String())
 		}
-		if w.Code == 200 && tc.path == "/updates" && !strings.Contains(w.Body.String(), "com.floris.game") {
+		if w.Code == 200 && tc.path == "/updates" && !strings.Contains(w.Body.String(), "com.tanoshimobile.game") {
 			t.Fatal("missing entry")
 		}
 		if w.Code == 200 && tc.path != "/updates" && w.Body.String() != "test" {

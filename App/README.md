@@ -14,6 +14,8 @@ Kies **Apps**. Tik op de appnaam voor de nieuwste gepushte commit van `main`. Up
 
 ## Updates
 
+Unity-spellen van Tanoshi gebruiken com.tanoshimobile.spelnaam of de bestaande ID com.TanoshiMobile.Wordfitt. De client controleert ook het installatiecertificaat. Andere pakketnamen tellen als een aparte installatie. Een anders ondertekende Play-versie kan niet via een lokale test-APK worden bijgewerkt.
+
 Open **Updates** onder het menu. Kies **APK delen** bij een app of spel. RemoteLive haalt de getoonde versie via Tailscale van de pc, controleert deze en opent WhatsApp. Kies daar zelf de ontvanger en bevestig het versturen. Als WhatsApp ontbreekt, opent het Android-deelmenu. Deel alleen met mensen die de APK mogen ontvangen. Het bestand staat tijdelijk in de privé-cache. Je hoeft de app niet te installeren of in te loggen op GitHub.
 
 Vanaf de versie met zelfupdates staat **RemoteLive** ook bij **Updates → Apps**. Gebruik **Bijwerken**, **Alles bijwerken** of de bestaande schakelaar **Automatisch bijwerken**. De pc haalt de officiële release op. RemoteLive start zijn eigen installatie als laatste en stelt die tijdens het spelen uit tot een volgende controle. Android kan de app bij installatie sluiten. Open RemoteLive dan opnieuw. Voor een oudere versie zonder zelfupdates is één keer de downloadlink bovenaan nodig.

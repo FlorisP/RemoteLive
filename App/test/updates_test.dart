@@ -30,7 +30,11 @@ void main() {
             for (int i = 0; i < 3; i++)
               {
                 'name': i == 1 ? 'RemoteLive' : 'Game $i',
-                'id': i == 1 ? 'nl.florisp.remotelive' : 'com.floris.game$i',
+                'id': [
+                  'com.TanoshiMobile.Wordfitt',
+                  'nl.florisp.remotelive',
+                  'com.tanoshimobile.game2',
+                ][i],
                 'old': i,
                 'version': 2,
                 'compatible': true,
@@ -49,6 +53,12 @@ void main() {
     expect(find.text('RemoteLive'), findsOneWidget);
     expect(find.text('Apps'), findsOneWidget);
     expect(find.text('Games'), findsOneWidget);
+    for (final name in ['Game 0', 'Game 2']) {
+      expect(
+        tester.getTopLeft(find.text(name)).dy,
+        greaterThan(tester.getTopLeft(find.text('Games')).dy),
+      );
+    }
     expect(find.text('Installeren'), findsOneWidget);
     expect(find.text('Bijwerken'), findsOneWidget);
     await tester.tap(find.text('Alles bijwerken'));
@@ -72,7 +82,7 @@ void main() {
             return [
               {
                 'name': 'Example',
-                'id': 'com.floris.example',
+                'id': 'com.tanoshimobile.example',
                 'old': old,
                 'version': 2,
                 'compatible': true,
@@ -94,7 +104,7 @@ void main() {
         expect(find.text('APK ophalen…'), findsOneWidget);
         expect(calls.single.method, 'prepareShare');
         expect(calls.single.arguments, {
-          'id': 'com.floris.example',
+          'id': 'com.tanoshimobile.example',
           'hash': 'expected',
         });
         ready.complete('verified');

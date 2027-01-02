@@ -35,7 +35,7 @@ private val appPins = setOf(
 private fun PackageInfo.trusted() = signatures?.singleOrNull()?.let {
     val sha = MessageDigest.getInstance("SHA-256")
     val cert = sha.digest(it.toByteArray()).hex()
-    if (packageName.startsWith("com.floris.")) cert == signer
+    if (packageName.startsWith("com.tanoshimobile.") || packageName == "com.TanoshiMobile.Wordfitt") cert == signer
     else sha.digest("$packageName:$cert".toByteArray()).hex() in appPins
 } == true
 
