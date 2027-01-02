@@ -6,6 +6,7 @@ import android.content.*
 import android.content.pm.*
 import android.net.*
 import android.os.Build
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
@@ -113,7 +114,7 @@ class Updates(private val ctx: Context) {
         val changed = prefs.getLong("version."+b.id,0L) != b.version
         val stale = message in listOf("Downloaden…","Installeren…") &&
             System.currentTimeMillis()-prefs.getLong("time."+b.id,0L) > 600000
-        mapOf("id" to b.id,"name" to b.name,"version" to b.version,"size" to b.size,
+        mapOf("id" to b.id,"name" to b.name,"version" to b.version,"size" to b.size,"hash" to b.hash,
             "old" to (old?.code() ?: 0L),"compatible" to (old?.trusted() != false),
             "message" to (if(changed || stale) "" else message))
     }
@@ -143,27 +144,52 @@ class Updates(private val ctx: Context) {
     private fun message(id:String,text:String) = prefs.edit().putString(id,text).apply()
 
     @Suppress("DEPRECATION")
+    private fun downloadVerified(b:GameBuild,file:File) {
+        val digest=MessageDigest.getInstance("SHA-256")
+        read("/updates/"+b.hash) { input ->
+            file.outputStream().use { out ->
+                val buf=ByteArray(65536)
+                var written=0L
+                while(true){
+                    val n=input.read(buf)
+                    if(n<0)break
+                    written+=n
+                    check(written<=b.size && !Thread.currentThread().isInterrupted)
+                    digest.update(buf,0,n)
+                    out.write(buf,0,n)
+                }
+                check(written==b.size && digest.digest().hex()==b.hash)
+            }
+        }
+        val info=pm.getPackageArchiveInfo(file.path,PackageManager.GET_SIGNATURES) ?: error("APK")
+        check(info.packageName==b.id && info.code()==b.version && info.trusted())
+    }
+
+    fun prepareShare(id:String,hash:String):Uri {
+        // Only serve the exact catalog entry the user tapped, even after a refresh.
+        val b=catalog().single { it.id==id && it.hash==hash }
+        check(installed(b)?.trusted()!=false)
+        val root=File(ctx.cacheDir,"shared-apks")
+        check(root.isDirectory || root.mkdirs())
+        val cutoff=System.currentTimeMillis()-24*60*60_000L
+        root.listFiles()?.filter { it.lastModified()<cutoff }?.forEach { it.deleteRecursively() }
+        val dir=File(root,java.util.UUID.randomUUID().toString())
+        check(dir.mkdir())
+        val name=b.name.replace(Regex("[^A-Za-z0-9_-]+"),"-").trim('-').take(80).ifEmpty { "App" }
+        val file=File(dir,"$name.apk")
+        try {
+            downloadVerified(b,file)
+            return FileProvider.getUriForFile(ctx,ctx.packageName+".sharedapk",file)
+        } catch(e:Exception) {
+            dir.deleteRecursively()
+            throw e
+        }
+    }
+
     private fun install(b:GameBuild,auto:Boolean,explicit:Boolean) {
         val file=File(ctx.cacheDir,"update.apk")
         try {
-            val digest=MessageDigest.getInstance("SHA-256")
-            read("/updates/"+b.hash) { input ->
-                file.outputStream().use { out ->
-                    val buf=ByteArray(65536)
-                    var written=0L
-                    while(true){
-                        val n=input.read(buf)
-                        if(n<0)break
-                        written+=n
-                        check(written<=b.size && !Thread.currentThread().isInterrupted)
-                        digest.update(buf,0,n)
-                        out.write(buf,0,n)
-                    }
-                    check(written==b.size && digest.digest().hex()==b.hash)
-                }
-            }
-            val info=pm.getPackageArchiveInfo(file.path,PackageManager.GET_SIGNATURES) ?: error("APK")
-            check(info.packageName==b.id && info.code()==b.version && info.trusted())
+            downloadVerified(b,file)
             val current=installed(b)
             if((auto && !enabled) || (current==null && !explicit))return
             if(current!=null && (!current.trusted() || current.code()>=b.version))return

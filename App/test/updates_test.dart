@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remotelive/updates.dart';
@@ -51,6 +53,96 @@ void main() {
     await tester.tap(find.text('Alles bijwerken'));
     await tester.pump();
     expect(calls, ['all']);
+    await tester.pumpWidget(const SizedBox());
+  });
+  for (final old in [0, 1, 2]) {
+    testWidgets(
+      'Share build without installer permission, installed build $old',
+      (tester) async {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        final calls = <MethodCall>[];
+        final ready = Completer<String>();
+        messenger.setMockMethodCallHandler(updates, (call) async {
+          if (call.method == 'settings') {
+            return {'auto': false, 'allowed': false};
+          }
+          if (call.method == 'list') {
+            return [
+              {
+                'name': 'Example',
+                'id': 'com.floris.example',
+                'old': old,
+                'version': 2,
+                'compatible': true,
+                'hash': 'expected',
+                'size': 42000,
+                'message': '',
+              },
+            ];
+          }
+          calls.add(call);
+          if (call.method == 'prepareShare') return ready.future;
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(updates, null));
+        await tester.pumpWidget(const MaterialApp(home: UpdatesPage()));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('APK delen'));
+        await tester.pump();
+        expect(find.text('APK ophalen…'), findsOneWidget);
+        expect(calls.single.method, 'prepareShare');
+        expect(calls.single.arguments, {
+          'id': 'com.floris.example',
+          'hash': 'expected',
+        });
+        ready.complete('verified');
+        await tester.pumpAndSettle();
+        expect(calls.map((c) => c.method), ['prepareShare', 'share']);
+        expect(calls.last.arguments, 'verified');
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets('Refuse incompatible app and stop on failed verification', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(updates, (call) async {
+      if (call.method == 'settings') return {'auto': false, 'allowed': true};
+      if (call.method == 'list') {
+        return [
+          for (final ok in [true, false])
+            {
+              'name': 'App $ok',
+              'id': 'nl.example.app$ok',
+              'compatible': ok,
+              'old': 2,
+              'version': 2,
+              'size': 123,
+              'hash': 'hash',
+              'message': '',
+            },
+        ];
+      }
+      calls.add(call.method);
+      throw PlatformException(code: 'download');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(updates, null));
+    await tester.pumpWidget(const MaterialApp(home: UpdatesPage()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Andere ondertekening'), findsOneWidget);
+    expect(find.text('APK delen'), findsOneWidget);
+    await tester.tap(find.text('APK delen'));
+    await tester.pumpAndSettle();
+    expect(calls, ['prepareShare']);
+    expect(
+      find.textContaining('APK ophalen of controleren mislukt'),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -21,6 +21,7 @@ class _UpdatesPageState extends State<UpdatesPage> with WidgetsBindingObserver {
       failed = false,
       loaded = false;
   Timer? timer;
+  String? sharing;
   @override
   void initState() {
     super.initState();
@@ -62,6 +63,29 @@ class _UpdatesPageState extends State<UpdatesPage> with WidgetsBindingObserver {
       if (mounted) setState(() => failed = true);
     } finally {
       busy = false;
+    }
+  }
+
+  Future<void> share(Map game) async {
+    if (sharing != null) return;
+    setState(() => sharing = game['id']);
+    try {
+      final token = await updates.invokeMethod<String>('prepareShare', {
+        'id': game['id'],
+        'hash': game['hash'],
+      });
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      await updates.invokeMethod<void>('share', token);
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      final message = error.code == 'share'
+          ? 'Delen lukt niet. Controleer of een deelapp beschikbaar is.'
+          : 'APK ophalen of controleren mislukt. Controleer Tailscale en vernieuw de lijst.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => sharing = null);
     }
   }
 
@@ -171,27 +195,53 @@ class _UpdatesPageState extends State<UpdatesPage> with WidgetsBindingObserver {
         : 'Actueel';
     final message = g['message'] as String;
     final active = message == 'Downloaden…' || message == 'Installeren…';
+    final preparing = sharing == g['id'];
+    final offerInstall = can && (old == 0 || newer);
     return Card(
-      child: ListTile(
-        title: Text(g['name']),
-        subtitle: Text(
-          [
-            status,
-            if (old > 0) 'Geïnstalleerd: $old',
-            if (can && (old == 0 || newer))
-              'Build ${g['version']} · ${(g['size'] / 1048576).ceil()} MB',
-            if ((old == 0 || newer) && message.isNotEmpty) message,
-          ].join('\n'),
-        ),
-        trailing: can && (old == 0 || newer)
-            ? TextButton(
-                onPressed: active ? null : () => run(g['id']),
-                child: Text(old == 0 ? 'Installeren' : 'Bijwerken'),
-              )
-            : Icon(
-                can ? Icons.check_circle : Icons.warning_amber,
-                color: can ? const Color(0xff70f6cc) : Colors.amber,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(g['name'], style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              [
+                status,
+                if (old > 0) 'Geïnstalleerd: $old',
+                if (can)
+                  'Build ${g['version']} · ${(g['size'] / 1048576).ceil()} MB',
+                if (offerInstall && message.isNotEmpty) message,
+              ].join('\n'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (can)
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: sharing == null && !active
+                        ? () => share(g)
+                        : null,
+                    icon: preparing
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.share_outlined),
+                    label: Text(preparing ? 'APK ophalen…' : 'APK delen'),
+                  ),
+                  if (offerInstall)
+                    TextButton(
+                      onPressed: active || preparing
+                          ? null
+                          : () => run(g['id']),
+                      child: Text(old == 0 ? 'Installeren' : 'Bijwerken'),
+                    ),
+                ],
               ),
+          ],
+        ),
       ),
     );
   }

@@ -14,7 +14,9 @@ Kies **Apps**. Tik op de appnaam voor de nieuwste gepushte commit van `main`. Up
 
 ## Updates
 
-Open **Updates** onder het menu. Geef Android eenmalig toestemming om via RemoteLive apps te installeren. Zet **Automatisch bijwerken** aan en sta meldingen toe voor bevestigingsverzoeken. Dit kan mobiele data gebruiken. Installeer nieuwe apps en games afzonderlijk. **Alles bijwerken** behandelt alleen oudere, al geïnstalleerde apps en games.
+Open **Updates** onder het menu. Kies **APK delen** bij een app of spel. RemoteLive haalt de getoonde versie via Tailscale van de pc, controleert deze en opent WhatsApp. Kies daar zelf de ontvanger en bevestig het versturen. Als WhatsApp ontbreekt, opent het Android-deelmenu. Deel alleen met mensen die de APK mogen ontvangen. Het bestand staat tijdelijk in de privé-cache. Je hoeft de app niet te installeren of in te loggen op GitHub.
+
+Geef Android eenmalig toestemming om via RemoteLive apps te installeren. Zet **Automatisch bijwerken** aan en sta meldingen toe voor bevestigingsverzoeken. Dit kan mobiele data gebruiken. Installeer nieuwe apps en games afzonderlijk. **Alles bijwerken** behandelt alleen oudere, al geïnstalleerde apps en games.
 
 De app vraagt de pc via Tailscale om ondertekende appreleases en gecontroleerde Unity-testbuilds. Openen en terugkeren naar het menu versnellen de controle. In het menu controleert de app elke minuut, op de achtergrond plant Android ongeveer elke 15 minuten een taak. Energiebesparing, een gestopte app, een slapende pc en een uitgeschakelde VPN kunnen dit uitstellen. Spellen opslaan voor een update blijft verstandig. Android kan het spel bij installatie sluiten.
 
