@@ -29,8 +29,8 @@ void main() {
           return [
             for (int i = 0; i < 3; i++)
               {
-                'name': 'Game $i',
-                'id': i == 0 ? 'nl.example.app' : 'com.floris.game$i',
+                'name': i == 1 ? 'RemoteLive' : 'Game $i',
+                'id': i == 1 ? 'nl.florisp.remotelive' : 'com.floris.game$i',
                 'old': i,
                 'version': 2,
                 'compatible': true,
@@ -46,6 +46,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(updates, null));
     await tester.pumpWidget(const MaterialApp(home: UpdatesPage()));
     await tester.pumpAndSettle();
+    expect(find.text('RemoteLive'), findsOneWidget);
     expect(find.text('Apps'), findsOneWidget);
     expect(find.text('Games'), findsOneWidget);
     expect(find.text('Installeren'), findsOneWidget);

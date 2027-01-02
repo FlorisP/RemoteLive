@@ -22,6 +22,7 @@ private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 private fun PackageInfo.code() = if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
 // Bind each approved app ID to its release certificate without publishing the private catalog.
 private val appPins = setOf(
+    "36985107b32401914e3ab05aaa6e85557a5d83b9d119b84557c138e69a6e3183", // RemoteLive
     "e3e60e04de5930fa74a5cf45a4e942a865d20d3f9294140b0dbe7f88a2a5c457",
     "67f5ba1a2331e9946ac092e5163de9911057611488e75786a1812152a53d2fa3",
     "b8306d59f568865dc8a0e7336aeb3a3860d8fc4b9fb8eacc3da1359cc27a8ed7",
@@ -122,7 +123,9 @@ class Updates(private val ctx: Context) {
     fun run(target: String) {
         val auto = target=="auto"
         if (!allowed || (auto && !enabled)) return
-        for (b in catalog()) {
+        // Replacing our own APK can stop this process.
+        for (b in catalog().sortedBy { it.id == ctx.packageName }) {
+            if (b.id == ctx.packageName && MainActivity.playing) continue
             if (target!="all" && !auto && b.id!=target) continue
             val old=installed(b)
             if (old==null && target!=b.id) continue
@@ -209,6 +212,11 @@ class Updates(private val ctx: Context) {
                         .putExtra("version",b.version).putExtra("session",id)
                     val flags=PendingIntent.FLAG_UPDATE_CURRENT or
                         (if(Build.VERSION.SDK_INT>=31) PendingIntent.FLAG_MUTABLE else 0)
+                    if (b.id == ctx.packageName && MainActivity.playing) {
+                        installer.abandonSession(id)
+                        message(b.id,"")
+                        return
+                    }
                     message(b.id,"Installeren…")
                     session.commit(PendingIntent.getBroadcast(ctx,id,result,flags).intentSender)
                 }

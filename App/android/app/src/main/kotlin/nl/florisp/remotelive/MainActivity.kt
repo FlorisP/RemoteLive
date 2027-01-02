@@ -12,7 +12,10 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    companion object { @Volatile var visible=false }
+    companion object {
+        @Volatile var visible=false
+        @Volatile var playing=false
+    }
     override fun onResume(){ super.onResume(); visible=true }
     override fun onPause(){ visible=false; super.onPause() }
 
@@ -106,7 +109,8 @@ class MainActivity : FlutterActivity() {
                 } else if (call.method != "awake") {
                     result.notImplemented()
                 } else {
-                    if (call.arguments == true) window.addFlags(FLAG_KEEP_SCREEN_ON)
+                    playing = call.arguments == true
+                    if (playing) window.addFlags(FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(FLAG_KEEP_SCREEN_ON)
                     result.success(null)
                 }

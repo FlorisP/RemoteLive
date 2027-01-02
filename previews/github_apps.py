@@ -50,6 +50,9 @@ def download(repo,asset,path,artifact=False):
 def sync(online=True):
     from previews.updates import verify
     cfg=json.loads((root/'config.json').read_text())
+    # Release only: the shared preview configuration must not launch RemoteLive inside itself.
+    cfg['RemoteLive']=dict(id='nl.florisp.remotelive',name='RemoteLive',asset='RemoteLive.apk',
+                           cert='5ab03e686a659a56bd885fb2a8732ab05bcb16c772c527b9b3de939f663e95c7')
     index=root/'index.json'
     old={e['id']:e for e in json.loads(index.read_text())} if index.exists() else {}
     def refresh(repo):

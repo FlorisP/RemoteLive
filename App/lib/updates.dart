@@ -134,7 +134,7 @@ class _UpdatesPageState extends State<UpdatesPage> with WidgetsBindingObserver {
               SwitchListTile(
                 title: const Text('Automatisch bijwerken'),
                 subtitle: const Text(
-                  'Alle geïnstalleerde spellen bij openen en op de achtergrond, ook via mobiele data. Android kan om bevestiging vragen.',
+                  'RemoteLive, geïnstalleerde apps en spellen bij openen en op de achtergrond, ook via mobiele data. Android kan om bevestiging vragen.',
                 ),
                 value: auto,
                 onChanged: (value) async {
